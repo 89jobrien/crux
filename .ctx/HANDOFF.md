@@ -1,4 +1,4 @@
-# Handoff — crux (2026-11-23)
+# Handoff — crux (2026-11-29)
 
 **Branch:** main | **Build:** unknown | **Tests:** unknown
 
