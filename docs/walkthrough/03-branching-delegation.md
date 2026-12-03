@@ -1,7 +1,5 @@
 # 03 — Branching and Delegation
 
-<!-- TODO(docs): Describe `ConfidenceRange::exclusive(lo, hi)` as the half-open range `[lo, hi)`. -->
-
 This chapter covers the four primitives for branching control flow in a Crux agent: plain `match`
 inside a step, `route_on_confidence`, `speculate`, and `delegate`. Each serves a distinct purpose;
 choosing the right one is as important as using it correctly.
@@ -54,10 +52,10 @@ pub async fn route_on_confidence<T>(
 
 Ranges are constructed with named constructors. Do not use Rust range syntax (`0.7..0.9`).
 
-| Constructor                          | Bounds   |
-|--------------------------------------|----------|
+| Constructor                          | Bounds     |
+| ------------------------------------ | ---------- |
 | `ConfidenceRange::inclusive(lo, hi)` | `[lo, hi]` |
-| `ConfidenceRange::exclusive(lo, hi)` | `(lo, hi)` |
+| `ConfidenceRange::exclusive(lo, hi)` | `[lo, hi)` |
 
 The ranges must collectively cover `[0.0, 1.0]`. A common layout uses `inclusive` for the top
 bucket (so `1.0` is caught) and `exclusive` for the lower ones.
@@ -129,10 +127,10 @@ API surface is identical either way.
 
 ### Terminators
 
-| Terminator              | Behavior                                                              |
-|-------------------------|-----------------------------------------------------------------------|
+| Terminator                | Behavior                                                           |
+| ------------------------- | ------------------------------------------------------------------ |
 | `.pick_best_by(f).await?` | Runs all arms; selects the one with the highest `f(result)` score. |
-| `.first_ok().await?`      | Returns the first arm that succeeds; records failures as Rejected.  |
+| `.first_ok().await?`      | Returns the first arm that succeeds; records failures as Rejected. |
 
 There is no `pick_best_by_racing` terminator.
 
@@ -187,12 +185,12 @@ does not work.
 
 ### `DelegationBuilder` methods
 
-| Method                                   | Effect                                                    |
-|------------------------------------------|-----------------------------------------------------------|
-| `.with_budget(Budget)`                   | Caps token/step/time consumption for the child.           |
-| `.on_low_confidence(threshold, handler)` | Invokes handler when child confidence falls below value.  |
-| `.on_step_failure(handler)`              | Invokes handler on any step error inside the child.       |
-| `.run()`                                 | Consumes the builder and returns the awaitable future.    |
+| Method                                   | Effect                                                   |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `.with_budget(Budget)`                   | Caps token/step/time consumption for the child.          |
+| `.on_low_confidence(threshold, handler)` | Invokes handler when child confidence falls below value. |
+| `.on_step_failure(handler)`              | Invokes handler on any step error inside the child.      |
+| `.run()`                                 | Consumes the builder and returns the awaitable future.   |
 
 Per-call-site hooks set here override the agent-level hooks defined in the `Agent` trait impl.
 
@@ -257,14 +255,14 @@ There is no `join_all_best_effort` variant.
 
 ## Choosing the right primitive
 
-| Situation                                                     | Use                    |
-|---------------------------------------------------------------|------------------------|
-| Simple structural branch, same output type                    | `match` inside `step`  |
-| Confidence score selects exactly one path                     | `route_on_confidence`  |
-| Multiple strategies, pick winner by score or first success    | `speculate`            |
-| Delegate to a full `Agent` implementation                     | `delegate`             |
-| Sequential transformation pipeline                            | `pipe`                 |
-| Parallel independent sub-tasks, collect all results           | `join_all`             |
+| Situation                                                  | Use                   |
+| ---------------------------------------------------------- | --------------------- |
+| Simple structural branch, same output type                 | `match` inside `step` |
+| Confidence score selects exactly one path                  | `route_on_confidence` |
+| Multiple strategies, pick winner by score or first success | `speculate`           |
+| Delegate to a full `Agent` implementation                  | `delegate`            |
+| Sequential transformation pipeline                         | `pipe`                |
+| Parallel independent sub-tasks, collect all results        | `join_all`            |
 
 ---
 
