@@ -21,14 +21,6 @@ just fix                          # cargo fmt --all (in-place)
 just build                        # cargo build --all-targets
 ```
 
-Always use `cargo nextest run` instead of `cargo test`.
-
-```bash
-cargo nextest run -p crux-runtime    # Single crate
-cargo nextest run test_name          # Single test
-cargo nextest run --features redb    # Include redb adapter tests
-```
-
 ## Workspace Structure
 
 All crates live in `crates/`:
@@ -121,7 +113,7 @@ crux checkout and reports a reinstall command when they differ.
 
 `crux schema` exports the pipeline JSON Schema. `crux schema --editor
 yaml-language-server` prints a ready-to-paste `yaml.schemas` snippet, and
-`crux init` scaffolds `.vscode/crux-schema.json` plus `.vscode/settings.json`.
+`crux schema -o .vscode/crux-schema.json` writes the schema file, and the `--editor` snippet goes in `.vscode/settings.json`.
 See `docs/editor-integration.md`.
 
 ## BAML
@@ -134,9 +126,7 @@ See `docs/editor-integration.md`.
 
 ## Conventions
 
-- Run `cargo clippy` and `cargo nextest run` after changes.
 - Run tests before committing.
-- Use `cargo nextest run` for test filtering, not `cargo test`.
 - Pipeline definitions use `.crux` extension.
 - Do not modify generated files (`baml_client/`, `target/`).
 

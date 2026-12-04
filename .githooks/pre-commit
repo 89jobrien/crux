@@ -1,4 +1,10 @@
 #!/bin/sh
 # Delegate to taskit pre-commit checks.
 # Install: git config core.hooksPath .githooks
-exec cargo xtask check pre-commit
+# Silent on success. On failure, print the tail of the log and exit non-zero.
+log="$(git rev-parse --git-dir)/pre-commit.log"
+if ! taskit check quick >"$log" 2>&1; then
+    tail -n 40 "$log" >&2
+    echo "pre-commit: taskit check quick failed (full log: $log)" >&2
+    exit 1
+fi

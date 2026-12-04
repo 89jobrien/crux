@@ -37,22 +37,31 @@ pub fn cmd_handlers(format: HandlerFormat, plugins: Option<&str>, output: Option
                 if handler.args.args.is_empty() {
                     buf.push_str("No declared arguments.\n\n");
                 } else {
-                    buf.push_str("| Name | Required | Schema | Description |\n");
-                    buf.push_str("| --- | --- | --- | --- |\n");
-                    for argument in &handler.args.args {
-                        buf.push_str(&format!(
-                            "| `{}` | {} | `{:?}` | {} |\n",
-                            argument.name,
-                            argument.required,
-                            argument.schema,
-                            argument.description.as_deref().unwrap_or("")
-                        ));
-                    }
+                    let rows: Vec<Vec<String>> = handler
+                        .args
+                        .args
+                        .iter()
+                        .map(|argument| {
+                            vec![
+                                format!("`{}`", argument.name),
+                                argument.required.to_string(),
+                                format!("`{:?}`", argument.schema),
+                                argument.description.clone().unwrap_or_default(),
+                            ]
+                        })
+                        .collect();
+                    push_table(
+                        &mut buf,
+                        &["Name", "Required", "Schema", "Description"],
+                        &rows,
+                    );
                     buf.push('\n');
                 }
                 buf.push_str("### Output\n\n");
                 buf.push_str(&format!("`{:?}`\n\n", handler.output_schema));
             }
+            buf.truncate(buf.trim_end().len());
+            buf.push('\n');
             buf
         }
     };
@@ -65,5 +74,65 @@ pub fn cmd_handlers(format: HandlerFormat, plugins: Option<&str>, output: Option
             });
         }
         None => print!("{content}"),
+    }
+}
+
+/// Writes a Markdown table with each column padded to its widest cell, which is
+/// the layout the repository's markdown formatter leaves checked-in tables in.
+fn push_table(buf: &mut String, headers: &[&str], rows: &[Vec<String>]) {
+    let widths: Vec<usize> = headers
+        .iter()
+        .enumerate()
+        .map(|(col, header)| {
+            rows.iter()
+                .map(|row| row[col].chars().count())
+                .fold(header.chars().count(), usize::max)
+        })
+        .collect();
+
+    let push_line = |buf: &mut String, cells: Vec<String>| {
+        buf.push('|');
+        for (cell, width) in cells.iter().zip(&widths) {
+            buf.push_str(&format!(" {cell:<width$} |", width = *width));
+        }
+        buf.push('\n');
+    };
+
+    push_line(
+        buf,
+        headers.iter().map(|header| header.to_string()).collect(),
+    );
+    push_line(buf, widths.iter().map(|width| "-".repeat(*width)).collect());
+    for row in rows {
+        push_line(buf, row.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reference catalog checked into the repository.
+    const CHECKED_IN: &str = include_str!("../../../../../docs/handler-catalog.md");
+
+    #[test]
+    fn checked_in_handler_catalog_matches_generated_output() {
+        // A nonexistent plugins path keeps the catalog to built-in handlers,
+        // so the result does not depend on the developer's ~/.crux/plugins.toml.
+        let path =
+            std::env::temp_dir().join(format!("crux-handler-catalog-{}.md", std::process::id()));
+        cmd_handlers(
+            HandlerFormat::Markdown,
+            Some("/nonexistent/crux-test-plugins.toml"),
+            path.to_str(),
+        );
+        let generated = std::fs::read_to_string(&path).expect("catalog was written");
+        let _ = std::fs::remove_file(&path);
+
+        assert!(
+            generated == CHECKED_IN,
+            "docs/handler-catalog.md is out of date; regenerate with \
+             `crux handlers --output docs/handler-catalog.md`"
+        );
     }
 }
