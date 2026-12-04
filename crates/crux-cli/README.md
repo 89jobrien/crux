@@ -1,7 +1,8 @@
 # crux-dsl-cli
 
 Command-line interface for discovering, validating, planning, executing, replaying, and persisting
-Crux pipeline traces. The package installs the `crux` binary.
+Crux pipeline traces. The package installs the `crux` binary. The crates.io name is `crux-dsl-cli`
+because `crux-cli` is owned by another publisher; the binary name is unchanged.
 
 ## Architecture role
 

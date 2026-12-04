@@ -8,9 +8,7 @@ Crux is an agentic DSL for Rust. It has two surfaces: YAML pipelines
 (`.crux` files) for declarative workflows, and a Rust macro API
 (`#[crux::agent]`) for typed control flow. Both produce a `Crux<T>`
 trace that is inspectable, serializable, and replayable. Rust edition
-2024, MSRV 1.88.
-
-<!-- TODO(docs): Update the documented MSRV to the workspace's Rust 1.89 requirement. -->
+2024, MSRV 1.89.
 
 ## Build and Test
 
@@ -29,7 +27,7 @@ All crates live in `crates/`:
 
 | Crate          | Role                                                                      |
 | -------------- | ------------------------------------------------------------------------- |
-| `crux`         | Facade -- re-exports runtime + macros. Integration tests here.            |
+| `crux-dsl`     | Facade -- re-exports runtime + macros. Integration tests here.            |
 | `crux-runtime` | Core types, traits, runtime. All domain logic.                            |
 | `crux-types`   | Wire-format types (`Crux<T>`, `Step`, `Budget`, `CruxErr`). Minimal deps. |
 | `crux-macros`  | `#[crux::agent]`, `#[crux::harness]`, `#[crux::evolve]` proc macros.      |
@@ -38,8 +36,12 @@ All crates live in `crates/`:
 | `crux-model`   | Model ID types and provider parsers.                                      |
 | `crux-plugin`  | Subprocess plugin host.                                                   |
 | `crux-planner` | Metrics-driven harness profile evolution.                                 |
-
-<!-- TODO(docs): Add crux-cli, crux-domain, crux-baml, crux-stdlib, crux-task, and crux-improve. -->
+| `crux-dsl-cli` | Command-line interface for crux pipelines (binary `crux`).                |
+| `crux-domain`  | Pure domain types. No async, no LLM deps.                                 |
+| `crux-baml`    | BAML-powered LLM handlers (analyze, confidence, complete, extract, ...).  |
+| `crux-stdlib`  | Standard library handlers (fs, git, json, text, ctrl).                    |
+| `crux-task`    | Project task management.                                                  |
+| `crux-improve` | Improvement protocol types for the agent runtime.                         |
 
 ## Feature Flags
 
@@ -85,7 +87,7 @@ Lenient mode does a forward name scan for recovery.
 
 ## Pipeline Binary
 
-The CLI binary is `crux` (not `crux-run`), built from `crux-cli`:
+The CLI binary is `crux` (not `crux-run`), built from `crux-dsl-cli`:
 
 ```bash
 cargo build -p crux-dsl-cli --bin crux --release

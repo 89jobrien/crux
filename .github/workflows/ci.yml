@@ -24,7 +24,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy, rustfmt
+          components: clippy, rustfmt, llvm-tools-preview
 
       - uses: jdx/mise-action@v2
 
@@ -38,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # crux-baml owns the only generated BAML client and is a hard dependency
-      # of crux-planner and crux-cli, so it cannot be excluded from the build
+      # of crux-planner and crux-dsl-cli, so it cannot be excluded from the build
       # graph. The generated tree is not rustfmt-clean, but `pub mod
       # baml_client` carries #[rustfmt::skip], so fmt checks handwritten code
       # only and needs no stub to satisfy the module tree.
@@ -54,6 +54,11 @@ jobs:
 
       - name: Rust tests
         run: cargo nextest run --workspace
+
+      # Report-only: no coverage threshold yet. BAML is generated above, so
+      # the instrumented build sees the same tree as the test step.
+      - name: Coverage report
+        run: cargo llvm-cov nextest --workspace --summary-only
 
       - name: cargo machete
         run: cargo machete
@@ -95,10 +100,22 @@ jobs:
       - name: Build crux CLI for catalog check
         run: cargo build -p crux-dsl-cli --bin crux
 
+      # `crux run --check` exits 1 on any parse or compile error (warnings do
+      # not fail it). Runs the default feature build; the examples use no BAML
+      # handlers (secret_env_debug.crux only greps for BAML env vars), so the
+      # step is not scoped to a feature.
+      - name: Validate example pipelines
+        run: |
+          fail=0
+          for f in examples/joe/*.crux; do
+            ./target/debug/crux run "$f" --check || fail=1
+          done
+          exit "$fail"
+
       - name: Check handler catalog drift
         run: |
-          ./target/debug/crux handlers --output /tmp/handler-catalog-generated.md
-          if ! diff -u docs/handler-catalog.md /tmp/handler-catalog-generated.md; then
+          ./target/debug/crux handlers --output "$RUNNER_TEMP/handler-catalog-generated.md"
+          if ! diff -u docs/handler-catalog.md "$RUNNER_TEMP/handler-catalog-generated.md"; then
             echo ""
             echo "ERROR: docs/handler-catalog.md is out of date."
             echo "Run 'cargo run -p crux-dsl-cli --bin crux -- handlers --output docs/handler-catalog.md' and commit the result."
