@@ -2,7 +2,12 @@
 # See: embarkstudios.github.io/cargo-deny/
 
 [advisories]
-ignore = []
+ignore = [
+    # bincode is unmaintained; only reachable via hooo in crux-verify dev-dependencies.
+    "RUSTSEC-2025-0141",
+    # chrono is unmaintained; no patched release exists yet, migration off chrono is tracked separately.
+    "RUSTSEC-2026-0543",
+]
 
 [licenses]
 allow = [
