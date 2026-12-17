@@ -5,10 +5,10 @@
 //! Adding a new BAML function requires only a new factory in `definitions.rs`
 //! — no match arm changes here.
 
+use crate::baml_client::ClientRegistry;
 use crate::baml_client::async_client::B;
 use crate::definitions::all_definitions;
 use crate::registry::BamlFunctionRegistry;
-use baml::ClientRegistry;
 use crux_runtime::prelude::CruxErr;
 use crux_script::HandlerRegistry;
 use serde_json::{Value, json};

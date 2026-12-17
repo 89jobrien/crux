@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use baml::ClientRegistry;
+use crate::baml_client::ClientRegistry;
 use crux_runtime::prelude::CruxErr;
 use crux_script::HandlerOutput;
 use serde_json::{Map, Value, json};
