@@ -137,4 +137,4 @@ See `docs/editor-integration.md`.
 - `docs/crux-capabilities.md` -- handler reference and support matrix
 - `docs/crux-syntax-reference.md` -- full syntax card
 - `docs/crux-plugins.md` -- plugin system
-- `book.toml` -- mdbook config; `mdbook serve` for local preview
+- `docs/book.toml` -- mdbook config; `mdbook serve docs` for local preview

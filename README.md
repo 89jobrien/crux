@@ -162,8 +162,8 @@ The `crux-dsl` facade crate provides:
 | `tracing`       | no      | Instrument with `tracing` spans    |
 | `script`        | no      | YAML pipeline parsing and types    |
 
-Build `crux-dsl-cli` with its `baml` feature to enable BAML-backed structured
-extraction and the LLM planner.
+`crux-dsl-cli` always includes the BAML handlers (`crux-baml`) for structured
+extraction and the LLM planner; there is no feature flag to enable them.
 
 <!-- TODO(docs): Add an index for repository-local skills under `.agents/skills/`. -->
 
