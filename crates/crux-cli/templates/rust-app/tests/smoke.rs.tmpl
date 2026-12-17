@@ -1,0 +1,22 @@
+use std::sync::Arc;
+
+use crux_script::{HandlerRegistry, Runner, load_file};
+use serde_json::{Value, json};
+
+#[tokio::test]
+async fn hello_pipeline_returns_the_handler_output() {
+    let mut registry = HandlerRegistry::new();
+    registry.handler_value("app::hello", |_input: Value| async move {
+        Ok(json!({ "message": "hello from Crux" }))
+    });
+
+    let pipeline = load_file("pipelines/main.crux").expect("pipelines/main.crux is valid");
+    let trace = Runner::new(Arc::new(registry))
+        .run(&pipeline, Value::Null)
+        .await;
+
+    assert_eq!(
+        trace.value().expect("pipeline succeeds"),
+        &json!({ "message": "hello from Crux" })
+    );
+}

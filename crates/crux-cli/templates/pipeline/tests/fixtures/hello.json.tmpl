@@ -1,0 +1,8 @@
+{
+  "pipeline": "pipeline: hello\nsteps:\n  - step: greet\n    handler: json::merge\n    args:\n      with:\n        message: hello from Crux\n",
+  "input": null,
+  "handlers": {
+    "json::merge": { "message": "hello from Crux" }
+  },
+  "expected": { "message": "hello from Crux" }
+}

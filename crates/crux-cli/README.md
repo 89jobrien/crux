@@ -12,14 +12,22 @@ boundary rather than a library crate: command parsing and output modes live unde
 ## Commands
 
 ```console
+crux init [PATH] --template <pipeline|rust-app|agent>
 crux list [ROOT]
 crux run [PIPELINE] [TARGET_OR_INPUT]
 crux plan --goal "Read a file and summarize it"
 ```
 
-`list` recursively discovers `.crux` files. `run` accepts a pipeline, a multi-target Cruxfile, `-`
-for stdin, or discovers a Cruxfile in the current directory when no path is given. `plan` writes a
-generated pipeline to stdout unless `--output` is supplied.
+`init` scaffolds a project from a template: `pipeline` (a workspace for the `crux`
+binary), `rust-app` (a Rust app embedding `crux-script`), or `agent` (a Rust agent
+built with `#[crux::agent]`). Without `--template` it runs an interactive wizard on a
+terminal and errors otherwise. Existing files are merged: `--force` overwrites,
+interactive runs confirm per file, and non-interactive runs skip them. `--name`
+overrides the package name, `--no-editor` and `--no-fixtures` trim the scaffold, and
+`--yes` accepts defaults without prompting. `list` recursively discovers `.crux` files.
+`run` accepts a pipeline, a multi-target Cruxfile, `-` for stdin, or discovers a Cruxfile
+in the current directory when no path is given. `plan` writes a generated pipeline to
+stdout unless `--output` is supplied.
 
 ## Run options
 
