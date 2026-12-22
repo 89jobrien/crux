@@ -470,7 +470,7 @@ Show the git diff, optionally against a specific revision.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"diff": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `git::log`
 
@@ -490,7 +490,7 @@ Return recent git commits as an array of {hash, subject} objects.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"commits": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"hash": SchemaProperty { schema: String, required: true }, "subject": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `git::staged_files`
 
@@ -509,7 +509,7 @@ List files staged for commit in the git index.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"files": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }))`
 
 ## `git::status`
 
@@ -528,7 +528,7 @@ Return the porcelain git status and a boolean clean flag.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"clean": SchemaProperty { schema: Boolean, required: true }, "porcelain": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `harness::canary`
 
