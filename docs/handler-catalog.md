@@ -170,7 +170,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `ci::classify_severity`
 
@@ -187,7 +187,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `ci::clippy_violations`
 
@@ -204,7 +204,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "lint": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::compile_errors`
 
@@ -221,7 +221,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"code": SchemaProperty { schema: String, required: true }, "file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::deduplicate_spans`
 
@@ -238,7 +238,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: Dynamic }, required: false }, "failures": SchemaProperty { schema: Array { items: Dynamic }, required: false }, "violations": SchemaProperty { schema: Array { items: Dynamic }, required: false }}, additional: None }))`
 
 ## `ci::deny_violations`
 
@@ -255,7 +255,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"crate_name": SchemaProperty { schema: String, required: true }, "kind": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::nextest_failures`
 
@@ -272,9 +272,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"failures": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }, "test_name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::score_fixability`
+
+Score the auto-fixability ratio of ranked diagnostics.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -287,7 +289,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `container::run`
 
