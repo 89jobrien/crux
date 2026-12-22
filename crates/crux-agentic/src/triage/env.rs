@@ -1,7 +1,10 @@
 //! Handlers for environment probe parsing, severity classification, remediation,
 //! failure correlation, and hook overhead measurement.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::handlers;
@@ -27,13 +30,24 @@ pub(super) fn register(registry: &mut HandlerRegistry) {
 }
 
 fn register_parse_env_probe(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_PARSE_ENV_PROBE)
-            .describe("Parse 1Password, direnv, and dotenvx probe outputs into a findings list.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::TRIAGE_PARSE_ENV_PROBE, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_PARSE_ENV_PROBE)
+        .describe("Parse 1Password, direnv, and dotenvx probe outputs into a findings list.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required(
+                "findings",
+                ValueSchema::array(ValueSchema::object(
+                    ObjectSchema::new()
+                        .required("component", ValueSchema::String)
+                        .required("status", ValueSchema::String)
+                        .optional("detail", ValueSchema::String),
+                )),
+            ),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let mut findings = Vec::new();
 
         let op_output = input
@@ -77,13 +91,20 @@ fn register_parse_env_probe(registry: &mut HandlerRegistry) {
 }
 
 fn register_classify_severity(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_CLASSIFY_SEVERITY)
-            .describe("Classify secret-chain health and emit a confidence score.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(handlers::TRIAGE_CLASSIFY_SEVERITY, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_CLASSIFY_SEVERITY)
+        .describe("Classify secret-chain health and emit a confidence score.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("findings", ValueSchema::array(ValueSchema::Dynamic))
+                .required("broken", ValueSchema::Integer)
+                .required("unloaded", ValueSchema::Integer)
+                .required("missing", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
         let findings = input
             .get("findings")
             .and_then(|f| f.as_array())
@@ -158,6 +179,20 @@ fn register_correlate_failures(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_CORRELATE_FAILURES)
             .describe("Correlate hook names against recent failure text to identify culprits.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required(
+                        "correlated_failures",
+                        ValueSchema::array(ValueSchema::object(
+                            ObjectSchema::new()
+                                .required("hook", ValueSchema::String)
+                                .required("has_failures", ValueSchema::Boolean),
+                        )),
+                    )
+                    .required("total_hooks", ValueSchema::Integer),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {

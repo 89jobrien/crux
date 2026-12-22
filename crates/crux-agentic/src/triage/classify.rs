@@ -1,7 +1,10 @@
 //! Handlers for commit categorization, true/false positive classification,
 //! and allowlist entry generation.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -17,6 +20,13 @@ fn register_categorize_commits(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_CATEGORIZE_COMMITS)
             .describe("Categorize commit log lines by conventional commit prefix.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(ObjectSchema::new().additional(
+                ValueSchema::array(ValueSchema::object(
+                    ObjectSchema::new().required("line", ValueSchema::String),
+                )),
+            )))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {

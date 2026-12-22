@@ -1,7 +1,9 @@
 //! Handlers for todo parsing, urgency scoring, deduplication, grouping, and gate merging.
 
 use chrono::{DateTime, Utc};
-use crux_script::{HandlerMetadata, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, RiskLevel, ValueSchema,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -31,6 +33,11 @@ fn register_parse_repo_tags(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_PARSE_REPO_TAGS)
             .describe("Extract repo tag from todo metadata and attach it to each todo item.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("todos", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {

@@ -1378,9 +1378,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Object(ObjectSchema { properties: {"line": SchemaProperty { schema: String, required: true }}, additional: None }) }) }))`
 
 ## `triage::classify_severity`
+
+Classify secret-chain health and emit a confidence score.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -1393,7 +1395,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"broken": SchemaProperty { schema: Integer, required: true }, "findings": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "missing": SchemaProperty { schema: Integer, required: true }, "unloaded": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::classify_true_false`
 
@@ -1425,7 +1427,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"correlated_failures": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"has_failures": SchemaProperty { schema: Boolean, required: true }, "hook": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }, "total_hooks": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::deduplicate_intent`
 
@@ -1459,9 +1461,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"orphaned_worktrees": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"branch": SchemaProperty { schema: Union { variants: [String, Null] }, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::detect_status_mismatch`
+
+Flag plans whose status contradicts their commit coverage.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -1474,7 +1478,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"mismatches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"mismatch": SchemaProperty { schema: String, required: true }, "plan": SchemaProperty { schema: Dynamic, required: true }}, additional: None }) }, required: true }, "total_plans": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::generate_allowlist_entries`
 
@@ -1510,6 +1514,8 @@ No declared arguments.
 
 ## `triage::identify_untracked`
 
+Identify todos with no matching issue and emit a coverage confidence score.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1521,7 +1527,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"total": SchemaProperty { schema: Integer, required: true }, "untracked": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "untracked_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::match_plans_to_commits`
 
@@ -1538,7 +1544,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"plans": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::match_todos_to_issues`
 
@@ -1555,7 +1561,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"matched": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::measure_overhead`
 
@@ -1589,6 +1595,8 @@ No declared arguments.
 
 ## `triage::parse_env_probe`
 
+Parse 1Password, direnv, and dotenvx probe outputs into a findings list.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1600,7 +1608,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"component": SchemaProperty { schema: String, required: true }, "detail": SchemaProperty { schema: String, required: false }, "status": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::parse_repo_tags`
 
@@ -1617,7 +1625,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"todos": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::score_urgency`
 
