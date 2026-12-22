@@ -1350,6 +1350,8 @@ No declared arguments.
 
 ## `triage::build_cleanup_plan`
 
+Build a cleanup confidence score from merged branch and orphaned worktree counts.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1361,7 +1363,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"merged_branch_count": SchemaProperty { schema: Integer, required: true }, "orphan_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::categorize_commits`
 
@@ -1399,6 +1401,8 @@ No declared arguments.
 
 ## `triage::classify_true_false`
 
+Classify obfsck findings as true or false positives using file and context heuristics.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1410,7 +1414,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"false_positives": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "true_positives": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::correlate_failures`
 
@@ -1444,7 +1448,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"groups": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"canonical": SchemaProperty { schema: String, required: true }, "duplicates": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::detect_orphaned_worktrees`
 
@@ -1495,9 +1499,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"allowlist_entries": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"allowlist_entry": SchemaProperty { schema: String, required: true }, "file": SchemaProperty { schema: String, required: true }, "pattern": SchemaProperty { schema: String, required: true }, "reason": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::group_by_repo`
+
+Group todos into a map keyed by repo name.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -1510,7 +1516,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"repos": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }), required: true }}, additional: None }))`
 
 ## `triage::identify_untracked`
 
@@ -1565,6 +1571,8 @@ No declared arguments.
 
 ## `triage::measure_overhead`
 
+Compute p50/p95 latency from hook duration samples and emit a confidence score.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1576,10 +1584,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"p50_ms": SchemaProperty { schema: Number, required: true }, "p95_ms": SchemaProperty { schema: Number, required: true }, "sample_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::merge_results`
 
+Aggregate gate pass/fail results into a single summary.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1591,7 +1601,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"failed": SchemaProperty { schema: Integer, required: true }, "gates": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"gate": SchemaProperty { schema: String, required: true }, "status": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }, "passed": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::parse_env_probe`
 
@@ -1629,8 +1639,10 @@ No declared arguments.
 
 ## `triage::score_urgency`
 
+Score and sort todos by urgency using priority weight and age in days.
+
 - **Risk:** `Low`
-- **Deterministic:** `true`
+- **Deterministic:** `false`
 - **Capabilities:** `[]`
 - **Side effects:** `[None]`
 
@@ -1640,7 +1652,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"todos": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::suggest_remediation`
 
@@ -1657,4 +1669,4 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"fixes": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"component": SchemaProperty { schema: String, required: true }, "fix": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
