@@ -122,6 +122,125 @@ async fn repeated_crashes_exhaust_restart_attempts_and_mark_failed() {
 }
 
 #[tokio::test]
+async fn incompatible_protocol_is_rejected() {
+    let mut env = HashMap::new();
+    env.insert(
+        "ECHO_PROTOCOL_VERSION".to_string(),
+        EnvValue::Literal("0.9".to_string()),
+    );
+
+    let mut host = PluginHost::new();
+    let error = host
+        .load_plugin(&echo_entry("echo", env))
+        .await
+        .expect_err("major protocol mismatch must be rejected");
+    assert!(
+        matches!(error, PluginError::IncompatibleProtocol { .. }),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn minor_protocol_difference_is_accepted() {
+    let mut env = HashMap::new();
+    env.insert(
+        "ECHO_PROTOCOL_VERSION".to_string(),
+        EnvValue::Literal("1.99".to_string()),
+    );
+
+    let mut host = PluginHost::new();
+    host.load_plugin(&echo_entry("echo", env)).await.unwrap();
+    assert_eq!(host.lifecycle("echo").await, Some(PluginLifecycle::Running));
+    host.shutdown_all().await;
+}
+
+fn copied_echo_entry(dir: &std::path::Path) -> PluginEntry {
+    let destination = dir.join("echo-plugin");
+    std::fs::copy(env!("CARGO_BIN_EXE_echo-plugin"), &destination).unwrap();
+    PluginEntry {
+        name: "echo".into(),
+        path: destination.to_string_lossy().into_owned(),
+        env: HashMap::new(),
+        sandbox: Default::default(),
+    }
+}
+
+#[tokio::test]
+async fn reload_changed_restarts_only_modified_plugins() {
+    let temp = tempfile::tempdir().unwrap();
+    let entry = copied_echo_entry(temp.path());
+
+    let mut host = PluginHost::new();
+    host.load_plugin(&entry).await.unwrap();
+    assert!(
+        host.reload_changed().await.unwrap().is_empty(),
+        "an untouched binary must not reload"
+    );
+
+    // Simulate a reinstall: replace the binary with a fresh copy whose mtime
+    // differs from the one captured at load. (Rewriting the loaded inode in
+    // place makes macOS kill the next exec of it, so replace the file.)
+    let replacement = temp.path().join("echo-plugin.replacement");
+    std::fs::copy(env!("CARGO_BIN_EXE_echo-plugin"), &replacement).unwrap();
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&replacement)
+        .unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    drop(file);
+    std::fs::rename(&replacement, &entry.path).unwrap();
+
+    let reloaded = host.reload_changed().await.unwrap();
+    assert_eq!(reloaded, vec!["echo".to_string()]);
+    assert_eq!(host.lifecycle("echo").await, Some(PluginLifecycle::Running));
+
+    let output = host
+        .invoke("echo::reflect", serde_json::json!({"n": 1}))
+        .await
+        .unwrap();
+    assert_eq!(output, serde_json::json!({"n": 1}));
+
+    host.shutdown_all().await;
+}
+
+/// macOS is the only platform where the host enforces the network policy,
+/// so this test only runs there (CI's Linux job skips it).
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn macos_network_deny_is_enforced() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+
+    let mut env = HashMap::new();
+    env.insert("ECHO_CONNECT_ADDR".to_string(), EnvValue::Literal(address));
+
+    // Default policy allows the connection.
+    let mut host = PluginHost::new();
+    host.load_plugin(&echo_entry("echo", env.clone()))
+        .await
+        .unwrap();
+    let output = host
+        .invoke("echo::reflect", serde_json::json!({}))
+        .await
+        .unwrap();
+    assert_eq!(output, serde_json::json!({ "connected": true }));
+    host.shutdown_all().await;
+
+    // `network: deny` confines the subprocess with Seatbelt.
+    let mut entry = echo_entry("echo", env);
+    entry.sandbox.network = crux_plugin::manifest::NetworkPolicy::Deny;
+    let mut host = PluginHost::new();
+    host.load_plugin(&entry).await.unwrap();
+    let output = host
+        .invoke("echo::reflect", serde_json::json!({}))
+        .await
+        .unwrap();
+    assert_eq!(output, serde_json::json!({ "connected": false }));
+    host.shutdown_all().await;
+}
+
+#[tokio::test]
 async fn draining_plugin_rejects_new_invocations() {
     // Directly exercises the lifecycle-gated rejection path: once a plugin
     // is not `Running`, invoke must fail fast without touching the process.

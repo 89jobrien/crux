@@ -41,9 +41,22 @@ fn main() {
                         serde_json::from_str(&raw).expect("ECHO_OUTPUT_SCHEMA must be JSON");
                     decl["output_schema"] = schema;
                 }
+                let mut data = serde_json::json!({ "handlers": [decl] });
+                // `ECHO_PROTOCOL_VERSION` (e.g. "0.9") simulates a plugin
+                // speaking a different protocol; absent, the response omits
+                // the field like a protocol 1.0 plugin.
+                if let Ok(raw) = std::env::var("ECHO_PROTOCOL_VERSION") {
+                    let parts: Vec<u16> = raw
+                        .split('.')
+                        .filter_map(|part| part.parse().ok())
+                        .collect();
+                    if let [major, minor] = parts.as_slice() {
+                        data["version"] = serde_json::json!({ "major": major, "minor": minor });
+                    }
+                }
                 serde_json::json!({
                     "status": "Declare",
-                    "data": { "handlers": [decl] }
+                    "data": data
                 })
             }
             "Invoke" => {
@@ -65,6 +78,20 @@ fn main() {
                 }
                 if let Some(delay) = delay {
                     std::thread::sleep(delay);
+                }
+                // `ECHO_CONNECT_ADDR` makes the plugin attempt a TCP
+                // connection instead of echoing, so sandbox network policy
+                // can be observed as `connected: true/false`.
+                if let Ok(addr) = std::env::var("ECHO_CONNECT_ADDR") {
+                    let connected = std::net::TcpStream::connect(&addr).is_ok();
+                    let resp = serde_json::json!({
+                        "status": "InvokeOk",
+                        "data": { "output": { "connected": connected } }
+                    });
+                    serde_json::to_writer(&mut out, &resp).unwrap();
+                    writeln!(out).unwrap();
+                    out.flush().unwrap();
+                    continue;
                 }
                 let input = req
                     .get("params")

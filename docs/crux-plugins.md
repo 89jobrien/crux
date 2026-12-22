@@ -121,6 +121,26 @@ Only the output shape can be declared. Strict compilation additionally requires
 an input schema and a confidence capability, which the protocol does not yet
 carry, so plugin steps remain incomplete contracts under `--strict`.
 
+#### Protocol version
+
+A `Declare` response may report the protocol version and capabilities:
+
+```json
+{
+  "status": "Declare",
+  "data": {
+    "version": { "major": 1, "minor": 1 },
+    "capabilities": ["streaming"],
+    "handlers": [{ "name": "echo::reflect", "description": "Returns input" }]
+  }
+}
+```
+
+Both fields are optional and additive: a plugin that omits them is treated as
+protocol 1.0. The host rejects a plugin whose **major** version differs from its
+own; minor versions are compatible. The current version is `PROTOCOL_VERSION` in
+`crates/crux-plugin/src/protocol.rs`.
+
 ### Invoke (host -> plugin)
 
 Request:
@@ -166,6 +186,53 @@ Response:
 ```json
 { "status": "ShutdownAck" }
 ```
+
+## Lifecycle and restarts
+
+A loaded plugin moves through these states (readable via `PluginHost::lifecycle`):
+
+| State      | Meaning                                                            |
+| ---------- | ------------------------------------------------------------------ |
+| `Startup`  | Spawned, handshake/declare not finished                            |
+| `Running`  | Declared and accepting invocations                                 |
+| `Draining` | Reload in progress: in-flight calls finish, new calls are rejected |
+| `Failed`   | Process died or restart attempts were exhausted                    |
+| `Shutdown` | Terminal: the plugin was shut down                                 |
+
+If a subprocess dies during an invocation, the host restarts it and retries
+transparently, up to three restart attempts per plugin. After that the plugin
+stays `Failed` and calls return `PluginError::RestartExhausted`.
+
+## Reloading
+
+- `PluginHost::reload_plugin(name)` drains in-flight calls, restarts the
+  subprocess, and re-reads its declarations (a reload may change a plugin's
+  handler set).
+- `PluginHost::reload_changed()` compares each plugin binary's length and
+  modification time with the values captured at load, and reloads the ones that
+  changed -- an in-place rebuild or reinstall is picked up without restarting
+  the host.
+
+## Sandbox policy
+
+A plugin entry may declare a sandbox policy:
+
+```toml
+[[plugin]]
+name = "github"
+path = "crux-github"
+sandbox = { env_allow = ["HTTPS_PROXY"], network = "deny", fs_allow = ["/tmp/work"] }
+```
+
+| Field           | Enforcement                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `env_allow`     | Enforced by the host: the child environment is cleared and only manifest `env` plus allowlisted variables are set |
+| `network`       | `deny` is enforced on macOS via `sandbox-exec` (Seatbelt); advisory on other platforms                            |
+| `fs_allow`      | Advisory -- forwarded to the plugin for self-enforcement                                                          |
+| `max_memory_mb` | Advisory -- forwarded to the plugin for self-enforcement                                                          |
+
+The resolved policy is always passed to the plugin as `CRUX_SANDBOX_POLICY`
+(JSON), so a plugin can tighten its own behavior even where the host cannot.
 
 ## Writing a Plugin
 

@@ -37,11 +37,13 @@ fn declare_response_round_trips() {
             "github::create_issue",
             "Create a GitHub issue",
         )],
+        version: None,
+        capabilities: Vec::new(),
     };
     let json = serde_json::to_string(&resp).unwrap();
     let back: Response = serde_json::from_str(&json).unwrap();
     match back {
-        Response::Declare { handlers } => {
+        Response::Declare { handlers, .. } => {
             assert_eq!(handlers.len(), 1);
             assert_eq!(handlers[0].name, "github::create_issue");
         }
@@ -58,13 +60,22 @@ fn declared_output_schema_round_trips() {
         handlers: vec![
             HandlerDecl::new("github::list_issues", "List issues").output_schema(schema.clone()),
         ],
+        version: Some(PROTOCOL_VERSION),
+        capabilities: vec!["streaming".into()],
     };
 
     let back: Response = serde_json::from_str(&serde_json::to_string(&resp).unwrap()).unwrap();
-    let Response::Declare { handlers } = back else {
+    let Response::Declare {
+        handlers,
+        version,
+        capabilities,
+    } = back
+    else {
         panic!("expected Declare");
     };
     assert_eq!(handlers[0].output_schema.as_ref(), Some(&schema));
+    assert_eq!(version, Some(PROTOCOL_VERSION));
+    assert_eq!(capabilities, vec!["streaming".to_string()]);
 }
 
 /// Pins the object-schema payload shown in `docs/crux-plugins.md`, so the
@@ -103,11 +114,15 @@ fn legacy_declaration_without_output_schema_still_deserializes() {
     }"#;
 
     let resp: Response = serde_json::from_str(legacy).unwrap();
-    let Response::Declare { handlers } = resp else {
+    let Response::Declare {
+        handlers, version, ..
+    } = resp
+    else {
         panic!("expected Declare");
     };
     assert_eq!(handlers[0].name, "echo::reflect");
     assert_eq!(handlers[0].output_schema, None);
+    assert_eq!(version, None, "a 1.0 plugin omits the version field");
 }
 
 /// A nested schema must arrive structurally intact, not flattened to `Dynamic`.
@@ -130,7 +145,7 @@ fn nested_declared_schema_survives_the_wire() {
     let json = serde_json::json!({"status": "Declare", "data": {"handlers": [handlers]}});
 
     let resp: Response = serde_json::from_value(json).unwrap();
-    let Response::Declare { handlers } = resp else {
+    let Response::Declare { handlers, .. } = resp else {
         panic!("expected Declare");
     };
     assert_eq!(handlers[0].output_schema.as_ref(), Some(&schema));

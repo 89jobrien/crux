@@ -148,12 +148,13 @@ impl PluginEntry {
 /// `env_allow` is enforced directly by the host at spawn time: the child
 /// process environment is cleared (it does **not** inherit the host's full
 /// environment) and only variables declared in [`PluginEntry::env`] plus
-/// this allowlist are set. `fs_allow`, `network`, and `max_memory_mb` are
-/// declared here and serialized into the `CRUX_SANDBOX_POLICY` environment
-/// variable passed to the child for self-enforcement -- the host does not
-/// currently provide OS-level filesystem jailing, network namespacing, or
-/// resource-limit enforcement. That is tracked as follow-up work; treat
-/// those three fields as advisory until a platform-specific backend lands.
+/// this allowlist are set. On macOS, `network: deny` is enforced by wrapping
+/// the subprocess in `sandbox-exec` with a Seatbelt profile. `fs_allow` and
+/// `max_memory_mb` are declared and serialized into the
+/// `CRUX_SANDBOX_POLICY` environment variable passed to the child for
+/// self-enforcement -- the host does not currently provide filesystem
+/// jailing or resource-limit enforcement, so treat those two fields as
+/// advisory.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct SandboxPolicy {
     /// Extra environment variable names to pass through from the host
@@ -164,7 +165,8 @@ pub struct SandboxPolicy {
     /// forwarded to the plugin, not enforced by the OS.
     #[serde(default)]
     pub fs_allow: Vec<String>,
-    /// Whether the plugin is permitted outbound network access. Advisory.
+    /// Whether the plugin is permitted outbound network access. Enforced on
+    /// macOS; advisory on other platforms.
     #[serde(default)]
     pub network: NetworkPolicy,
     /// Advisory memory ceiling in megabytes.

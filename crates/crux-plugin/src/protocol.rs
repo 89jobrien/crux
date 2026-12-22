@@ -71,7 +71,18 @@ pub enum Response {
         capabilities: Vec<String>,
     },
     /// Handler declarations returned by `Declare`.
-    Declare { handlers: Vec<HandlerDecl> },
+    ///
+    /// `version` and `capabilities` are additive: plugins built against
+    /// protocol 1.0 omit them, and the host then assumes 1.0 compatibility.
+    Declare {
+        handlers: Vec<HandlerDecl>,
+        /// Protocol version the plugin speaks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<ProtocolVersion>,
+        /// Capability names the plugin claims to support.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        capabilities: Vec<String>,
+    },
     /// Successful handler invocation result.
     InvokeOk { output: Value },
     /// Failed handler invocation.
