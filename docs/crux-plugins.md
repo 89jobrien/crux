@@ -117,9 +117,32 @@ when the plugin loads, not midway through a run. Declaring a schema also makes
 the host verify the plugin's actual output against it and fail the step on a
 mismatch.
 
-Only the output shape can be declared. Strict compilation additionally requires
-an input schema and a confidence capability, which the protocol does not yet
-carry, so plugin steps remain incomplete contracts under `--strict`.
+Handlers may also declare `input_schema` and `confidence` (`never`,
+`optional`, or `always`) alongside `output_schema`:
+
+```json
+{
+  "status": "Declare",
+  "data": {
+    "handlers": [
+      {
+        "name": "github::list_labels",
+        "description": "List labels in a repository",
+        "input_schema": { "type": "object", "definition": {} },
+        "output_schema": {
+          "type": "array",
+          "definition": { "items": { "type": "string" } }
+        },
+        "confidence": "never"
+      }
+    ]
+  }
+}
+```
+
+With all three fields a plugin step satisfies the same complete-contract gate
+as a built-in handler under `--strict`. Omitting them keeps the permissive
+behavior: the step is `Dynamic` and strict mode reports an incomplete contract.
 
 #### Protocol version
 

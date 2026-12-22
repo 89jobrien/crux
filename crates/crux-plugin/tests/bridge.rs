@@ -3,7 +3,8 @@
 use crux_plugin::bridge::register_plugins;
 use crux_plugin::manifest::{EnvValue, PluginEntry, SandboxPolicy};
 use crux_script::{
-    CompileOptions, HandlerRegistry, Runner, ValidationCode, ValueSchema, compile_pipeline, load,
+    CompileOptions, ConfidenceCapability, HandlerRegistry, Runner, ValidationCode, ValueSchema,
+    compile_pipeline, load,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -245,10 +246,52 @@ async fn an_untyped_plugin_output_still_reports_the_dynamic_boundary() {
     );
 }
 
-/// A plugin can only declare its output shape, so it cannot satisfy the
-/// separate `has_complete_contract` gate, which also wants an input schema and
-/// a confidence capability. Strict mode therefore still refuses plugin steps.
-/// #129 resolved the output-typing half only; this pins the remaining gap.
+/// A plugin declaring input, output, and confidence -- a complete contract.
+fn complete_echo_entry(plugin: &str, handler: &str) -> PluginEntry {
+    let mut entry = typed_echo_entry(plugin, handler, string_array());
+    entry.env.insert(
+        "ECHO_INPUT_SCHEMA".into(),
+        EnvValue::Literal(serde_json::to_string(&ValueSchema::String).unwrap()),
+    );
+    entry
+        .env
+        .insert("ECHO_CONFIDENCE".into(), EnvValue::Literal("always".into()));
+    entry
+}
+
+/// #122: once a plugin declares input, output, and confidence it satisfies the
+/// same strict-mode contract gate as a built-in handler.
+#[tokio::test]
+async fn a_complete_plugin_contract_passes_strict_mode() {
+    let mut registry = HandlerRegistry::new();
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::new("sink::absorb")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never),
+        |input| async move { Ok(input) },
+    );
+    let entries = vec![complete_echo_entry("typed", "echo::typed")];
+    register_plugins(&mut registry, &entries).await.unwrap();
+
+    let metadata = registry.get_metadata("echo::typed").unwrap();
+    assert_eq!(metadata.input_schema, Some(ValueSchema::String));
+    assert_eq!(metadata.confidence, Some(ConfidenceCapability::Always));
+
+    let pipeline = for_each_pipeline("echo::typed", "line");
+    let result = compile_pipeline(&pipeline, &registry, CompileOptions::strict());
+    assert!(
+        !has_missing_contract(&result),
+        "a complete plugin contract must satisfy strict mode, got {:?}",
+        result.diagnostics()
+    );
+}
+
+/// A plugin that declares only its output shape cannot satisfy the separate
+/// `has_complete_contract` gate, which also wants an input schema and a
+/// confidence capability. Strict mode therefore still refuses such plugin
+/// steps; declaring all three passes (see
+/// `a_complete_plugin_contract_passes_strict_mode`).
 #[tokio::test]
 async fn strict_mode_still_rejects_a_plugin_step_for_its_incomplete_contract() {
     let mut registry = HandlerRegistry::new();

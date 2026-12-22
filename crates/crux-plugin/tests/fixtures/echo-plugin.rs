@@ -41,6 +41,16 @@ fn main() {
                         serde_json::from_str(&raw).expect("ECHO_OUTPUT_SCHEMA must be JSON");
                     decl["output_schema"] = schema;
                 }
+                // Optional input contract and confidence capability, so
+                // strict-mode contract completion can be exercised.
+                if let Ok(raw) = std::env::var("ECHO_INPUT_SCHEMA") {
+                    let schema: serde_json::Value =
+                        serde_json::from_str(&raw).expect("ECHO_INPUT_SCHEMA must be JSON");
+                    decl["input_schema"] = schema;
+                }
+                if let Ok(raw) = std::env::var("ECHO_CONFIDENCE") {
+                    decl["confidence"] = serde_json::Value::String(raw);
+                }
                 let mut data = serde_json::json!({ "handlers": [decl] });
                 // `ECHO_PROTOCOL_VERSION` (e.g. "0.9") simulates a plugin
                 // speaking a different protocol; absent, the response omits

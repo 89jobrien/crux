@@ -3,7 +3,7 @@
 //! Messages are newline-delimited JSON on stdin/stdout.
 //! Host sends `Request`, plugin replies with `Response`.
 
-use crux_script::ValueSchema;
+use crux_script::{ConfidenceCapability, ValueSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -128,6 +128,9 @@ pub struct HandlerDecl {
     pub name: String,
     /// One-line description for planner/help output.
     pub description: String,
+    /// Declared shape of the accepted input, or `None` when undeclared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_schema: Option<ValueSchema>,
     /// Declared shape of a successful result, or `None` when undeclared.
     ///
     /// The host lifts this into `HandlerMetadata::output_schema`, which lets
@@ -137,21 +140,39 @@ pub struct HandlerDecl {
     /// reports a dynamic-boundary diagnostic instead of type-checking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<ValueSchema>,
+    /// Whether the handler reports confidence with its output, or `None`
+    /// when undeclared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<ConfidenceCapability>,
 }
 
 impl HandlerDecl {
-    /// Declare a handler without a typed result, keeping its output `Dynamic`.
+    /// Declare a handler without typed contracts, keeping output `Dynamic`.
     pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
         Self {
             name: name.into(),
             description: description.into(),
+            input_schema: None,
             output_schema: None,
+            confidence: None,
         }
+    }
+
+    /// Declare the shape of the accepted input.
+    pub fn input_schema(mut self, schema: ValueSchema) -> Self {
+        self.input_schema = Some(schema);
+        self
     }
 
     /// Declare the shape of a successful result.
     pub fn output_schema(mut self, schema: ValueSchema) -> Self {
         self.output_schema = Some(schema);
+        self
+    }
+
+    /// Declare whether the handler reports confidence.
+    pub fn confidence(mut self, capability: ConfidenceCapability) -> Self {
+        self.confidence = Some(capability);
         self
     }
 }

@@ -3,7 +3,7 @@
 use crux_plugin::protocol::{
     HandlerDecl, InvocationId, PROTOCOL_VERSION, ProtocolVersion, Request, Response, StreamEvent,
 };
-use crux_script::{ObjectSchema, ValueSchema};
+use crux_script::{ConfidenceCapability, ObjectSchema, ValueSchema};
 
 #[test]
 fn declare_request_round_trips() {
@@ -149,6 +149,19 @@ fn nested_declared_schema_survives_the_wire() {
         panic!("expected Declare");
     };
     assert_eq!(handlers[0].output_schema.as_ref(), Some(&schema));
+}
+
+#[test]
+fn declared_contract_fields_round_trip() {
+    let decl = HandlerDecl::new("echo::typed", "Typed handler")
+        .input_schema(ValueSchema::String)
+        .output_schema(ValueSchema::Integer)
+        .confidence(ConfidenceCapability::Always);
+
+    let back: HandlerDecl = serde_json::from_str(&serde_json::to_string(&decl).unwrap()).unwrap();
+    assert_eq!(back.input_schema, Some(ValueSchema::String));
+    assert_eq!(back.output_schema, Some(ValueSchema::Integer));
+    assert_eq!(back.confidence, Some(ConfidenceCapability::Always));
 }
 
 #[test]
