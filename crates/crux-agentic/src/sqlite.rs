@@ -61,7 +61,7 @@ fn rows_to_json(
         .prepare(sql)
         .map_err(|e| AgenticError::Other(format!("prepare: {e}")))?;
 
-    let col_names: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
 
     let param_refs: Vec<(&str, &dyn rusqlite::ToSql)> = params
         .iter()
