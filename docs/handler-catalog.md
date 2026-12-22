@@ -335,7 +335,7 @@ Assert a condition is truthy; fail with message if not
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `ctrl::log`
 
@@ -356,7 +356,7 @@ Log input to stderr and pass through unchanged
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `ctrl::noop`
 
@@ -373,7 +373,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `fs::exists`
 
@@ -861,7 +861,7 @@ Run a program with a typed argument vector without shell interpolation.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `review::apply_severity`
 
@@ -1056,7 +1056,7 @@ Run a shell command, capture stdout/stderr, and fail on non-zero exit.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `shell::exec`
 
@@ -1078,7 +1078,7 @@ Run a shell command and capture stdout/stderr without failing on non-zero exit.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `sqlite::delete`
 
