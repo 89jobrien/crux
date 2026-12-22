@@ -602,7 +602,7 @@ Filter an array to items where a given field is non-empty.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `json::group_by`
 
@@ -621,7 +621,7 @@ Group an array of objects by a shared key field.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }))`
 
 ## `json::jq`
 
@@ -640,7 +640,7 @@ Evaluate a limited jq-style expression against the input.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `json::merge`
 
@@ -659,7 +659,7 @@ Merge a static overlay object into the input.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }))`
 
 ## `json::pick`
 
@@ -678,7 +678,7 @@ Pick a subset of fields from the input object.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }))`
 
 ## `llm::analyze`
 
