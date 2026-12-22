@@ -17,7 +17,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"suggestions": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"action": SchemaProperty { schema: String, required: true }, "reason": SchemaProperty { schema: String, required: true }, "stage": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::failure_clusters`
 
@@ -34,7 +34,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"clusters": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"count": SchemaProperty { schema: Integer, required: true }, "kind": SchemaProperty { schema: String, required: true }, "step_names": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::latency_profile`
 
@@ -51,7 +51,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"median_ms": SchemaProperty { schema: Number, required: true }, "slow_steps": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"duration_ms": SchemaProperty { schema: Number, required: true }, "name": SchemaProperty { schema: String, required: true }, "ratio_to_median": SchemaProperty { schema: Number, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::patch_schema_check`
 
@@ -68,7 +68,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: String }, required: true }, "valid": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `analysis::replay_cache_hits`
 
@@ -85,7 +85,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"by_step": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"hits": SchemaProperty { schema: Integer, required: true }, "misses": SchemaProperty { schema: Integer, required: true }, "name": SchemaProperty { schema: String, required: true }, "ratio": SchemaProperty { schema: Number, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::replay_dry_run`
 
@@ -102,9 +102,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"agent": SchemaProperty { schema: String, required: false }, "confidence_avg": SchemaProperty { schema: Number, required: false }, "mismatches": SchemaProperty { schema: Array { items: String }, required: true }, "ok": SchemaProperty { schema: Boolean, required: true }, "pipeline_version": SchemaProperty { schema: Union { variants: [String, Null] }, required: false }, "step_count": SchemaProperty { schema: Integer, required: false }}, additional: None }))`
 
 ## `analysis::tighten_budget`
+
+Suggest a tighter token budget based on actual spend ratio.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -117,7 +119,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ratio": SchemaProperty { schema: Number, required: false }, "suggestion": SchemaProperty { schema: Object(ObjectSchema { properties: {"actual_spend": SchemaProperty { schema: Number, required: true }, "current_budget": SchemaProperty { schema: Number, required: true }, "ratio": SchemaProperty { schema: Number, required: true }, "suggested_budget": SchemaProperty { schema: Integer, required: true }}, additional: None }), required: false }}, additional: None }))`
 
 ## `analysis::token_spend`
 
@@ -134,7 +136,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"by_step": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"name": SchemaProperty { schema: String, required: true }, "tokens": SchemaProperty { schema: Integer, required: true }}, additional: None }) }, required: true }, "top3": SchemaProperty { schema: Array { items: String }, required: true }, "total": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `analysis::tune_retry`
 
@@ -151,7 +153,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"suggestions": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"backoff_ms": SchemaProperty { schema: Integer, required: true }, "retry_count": SchemaProperty { schema: Integer, required: true }, "step_name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::attach_owners`
 
