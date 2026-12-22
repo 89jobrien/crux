@@ -48,6 +48,16 @@ fn init_scaffolds_a_pipeline_project() {
     let fixture = project.join("tests/fixtures/hello.json");
     let test = crux().arg("test").arg(&fixture).output().unwrap();
     assert_success(&test);
+
+    // The scaffolded pipeline also runs against the built-in handlers.
+    let run = crux()
+        .args(["run", "pipelines/hello.crux", "--json"])
+        .current_dir(&project)
+        .output()
+        .unwrap();
+    assert_success(&run);
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.contains("hello from Crux"), "{stdout}");
 }
 
 #[test]
