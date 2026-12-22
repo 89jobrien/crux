@@ -17,7 +17,10 @@ use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
 use crate::baml_client::ClientRegistry;
 use crux_runtime::prelude::CruxErr;
-use crux_script::{HandlerOutput, HandlerRegistry};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema,
+    ValueSchema,
+};
 use serde_json::{Map, Value};
 
 /// A type-erased async handler for a single BAML function.
@@ -182,7 +185,24 @@ impl BamlFunctionRegistry {
             names.join(", ").into()
         };
 
-        registry.handler("llm::extract", move |input: Value| {
+        // Every generated function is dispatched through this one handler, so
+        // the output shape depends on `function` and stays Dynamic. Some
+        // functions report confidence and some do not.
+        let metadata = HandlerMetadata::new("llm::extract")
+            .describe("Dispatch a named BAML function over a structured input map.")
+            .input_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("function", ValueSchema::String)
+                    .required(
+                        "input",
+                        ValueSchema::object(ObjectSchema::new().additional(ValueSchema::Dynamic)),
+                    )
+                    .optional("client", ValueSchema::String)
+                    .additional(ValueSchema::Dynamic),
+            ))
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Optional);
+        registry.handler_with_metadata(metadata, move |input: Value| {
             let defs = Arc::clone(&defs);
             let known = Arc::clone(&known);
             let client_registry = client_registry.clone();

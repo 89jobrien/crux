@@ -726,6 +726,8 @@ Score how strongly evidence supports a claim, reporting that score as confidence
 
 ## `llm::decompose`
 
+Decompose a specification into structured tasks.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -737,10 +739,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"tasks": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"description": SchemaProperty { schema: String, required: true }, "files": SchemaProperty { schema: Array { items: String }, required: true }, "id": SchemaProperty { schema: String, required: true }, "name": SchemaProperty { schema: String, required: true }, "priority": SchemaProperty { schema: String, required: true }, "status": SchemaProperty { schema: String, required: true }, "title": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `llm::extract`
 
+Dispatch a named BAML function over a structured input map.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -752,7 +756,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `llm::invoke`
 
@@ -803,6 +807,8 @@ LLM completion with provider failover, routed through the BAML fallback client.
 
 ## `llm::plan`
 
+Generate a pipeline definition from a goal and optional constraints.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -814,7 +820,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"pipeline_name": SchemaProperty { schema: String, required: true }, "yaml": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `llm::stream`
 
