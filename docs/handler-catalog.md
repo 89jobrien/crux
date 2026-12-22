@@ -875,6 +875,8 @@ Run a program with a typed argument vector without shell interpolation.
 
 ## `review::apply_severity`
 
+Tag each finding with a severity tier based on its source.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -886,14 +888,16 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `review::approve`
 
-- **Risk:** `Low`
-- **Deterministic:** `true`
+Approve a GitHub PR via the gh CLI.
+
+- **Risk:** `Medium`
+- **Deterministic:** `false`
 - **Capabilities:** `[]`
-- **Side effects:** `[None]`
+- **Side effects:** `[Shell]`
 
 ### Arguments
 
@@ -901,7 +905,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"approved": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `review::arch_boundary_check`
 
@@ -918,7 +922,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "imports": SchemaProperty { schema: String, required: true }, "violation": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `review::compose_daily_note`
 
@@ -935,9 +939,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"content": SchemaProperty { schema: String, required: true }, "date": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `review::compute_score`
+
+Compute a 0–1 review score from the ratio of blocking findings.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -950,7 +956,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"blocking_count": SchemaProperty { schema: Integer, required: true }, "score": SchemaProperty { schema: Number, required: true }, "total_findings": SchemaProperty { schema: Integer, required: false }}, additional: None }))`
 
 ## `review::detect_antipatterns`
 
@@ -967,9 +973,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "message": SchemaProperty { schema: String, required: true }, "severity": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `review::group_by_file`
+
+Group findings by file path into a map.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -982,7 +990,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }))`
 
 ## `review::normalize_findings`
 
@@ -999,7 +1007,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: Dynamic, required: true }, "line": SchemaProperty { schema: Dynamic, required: true }, "message": SchemaProperty { schema: Dynamic, required: true }, "severity": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `rx::install`
 

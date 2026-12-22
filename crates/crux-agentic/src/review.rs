@@ -1,7 +1,10 @@
 //! Review handlers for architecture checks, finding normalization, and scoring.
 
 use crux_runtime::prelude::CruxErr;
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel, SideEffect};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    SideEffect, ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::handlers;
@@ -22,6 +25,19 @@ fn register_arch_boundary_check(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::REVIEW_ARCH_BOUNDARY_CHECK)
             .describe("Scan staged files for domain-layer imports of adapter/infra modules.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "violations",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("file", ValueSchema::String)
+                            .required("imports", ValueSchema::String)
+                            .required("violation", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell])
             .deterministic(true),
@@ -74,6 +90,21 @@ fn register_normalize_findings(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::REVIEW_NORMALIZE_FINDINGS)
             .describe("Merge clippy, arch, and coverage findings into a unified list.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "findings",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("source", ValueSchema::String)
+                            .required("file", ValueSchema::Dynamic)
+                            .required("line", ValueSchema::Dynamic)
+                            .required("message", ValueSchema::Dynamic)
+                            .required("severity", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -131,13 +162,16 @@ fn register_normalize_findings(registry: &mut HandlerRegistry) {
 }
 
 fn register_apply_severity(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::REVIEW_APPLY_SEVERITY)
-            .describe("Tag each finding with a severity tier based on its source.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::REVIEW_APPLY_SEVERITY, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::REVIEW_APPLY_SEVERITY)
+        .describe("Tag each finding with a severity tier based on its source.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required("findings", ValueSchema::array(ValueSchema::Dynamic)),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let findings = input
             .get("findings")
             .and_then(|f| f.as_array())
@@ -165,13 +199,19 @@ fn register_apply_severity(registry: &mut HandlerRegistry) {
 }
 
 fn register_compute_score(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::REVIEW_COMPUTE_SCORE)
-            .describe("Compute a 0\u{2013}1 review score from the ratio of blocking findings.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(handlers::REVIEW_COMPUTE_SCORE, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::REVIEW_COMPUTE_SCORE)
+        .describe("Compute a 0\u{2013}1 review score from the ratio of blocking findings.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("score", ValueSchema::Number)
+                .required("blocking_count", ValueSchema::Integer)
+                .optional("total_findings", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
         let findings = input
             .get("findings")
             .and_then(|f| f.as_array())
@@ -205,14 +245,17 @@ fn register_compute_score(registry: &mut HandlerRegistry) {
 }
 
 fn register_approve(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::REVIEW_APPROVE)
-            .describe("Approve a GitHub PR via the gh CLI.")
-            .risk(RiskLevel::Medium)
-            .side_effects(vec![SideEffect::Shell])
-            .deterministic(false),
-    );
-    registry.handler_value(handlers::REVIEW_APPROVE, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::REVIEW_APPROVE)
+        .describe("Approve a GitHub PR via the gh CLI.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required("approved", ValueSchema::Boolean),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Medium)
+        .side_effects(vec![SideEffect::Shell])
+        .deterministic(false);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let pr_number = input
             .get("args")
             .and_then(|a| a.get("pr"))
@@ -256,6 +299,21 @@ fn register_detect_antipatterns(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::REVIEW_DETECT_ANTIPATTERNS)
             .describe("Detect bare unwrap, panic, unsafe, and other antipatterns in diff hunks.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "findings",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("file", ValueSchema::String)
+                            .required("line", ValueSchema::Integer)
+                            .required("message", ValueSchema::String)
+                            .required("severity", ValueSchema::String)
+                            .required("source", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -340,13 +398,16 @@ fn register_detect_antipatterns(registry: &mut HandlerRegistry) {
 }
 
 fn register_group_by_file(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::REVIEW_GROUP_BY_FILE)
-            .describe("Group findings by file path into a map.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::REVIEW_GROUP_BY_FILE, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::REVIEW_GROUP_BY_FILE)
+        .describe("Group findings by file path into a map.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().additional(ValueSchema::array(ValueSchema::Dynamic)),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let findings = input
             .get("findings")
             .and_then(|v| v.as_array())
@@ -376,6 +437,13 @@ fn register_compose_daily_note(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::REVIEW_COMPOSE_DAILY_NOTE)
             .describe("Compose a dated markdown daily note from categorized commit items.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("content", ValueSchema::String)
+                    .required("date", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(false),
         |input: Value| async move {
@@ -398,4 +466,27 @@ fn register_compose_daily_note(registry: &mut HandlerRegistry) {
             Ok(json!({"content": sections.join("\n"), "date": today}))
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_review_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }
