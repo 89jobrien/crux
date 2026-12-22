@@ -22,10 +22,10 @@
 //! [`PluginEntry::sandbox`] is enforced at spawn time: the child's
 //! environment is cleared and only the resolved manifest `env` plus the
 //! sandbox `env_allow` list are set, so a plugin can never silently inherit
-//! the host's full environment. On macOS, `network: deny` wraps the plugin in
-//! `sandbox-exec` with a Seatbelt profile that denies all network access.
-//! `fs_allow` and `max_memory_mb` are declared and handed to the plugin via
-//! `CRUX_SANDBOX_POLICY` (JSON) for self-enforcement -- see
+//! the host's full environment. On macOS, `sandbox-exec` additionally
+//! enforces `network: deny` and, when `fs_allow` is non-empty, confines
+//! filesystem writes to those paths. `max_memory_mb` is handed to the plugin
+//! via `CRUX_SANDBOX_POLICY` (JSON) for self-enforcement -- see
 //! [`crate::manifest::SandboxPolicy`] for the current enforcement boundary.
 //!
 //! ## Protocol compatibility
@@ -446,15 +446,55 @@ fn sandboxed_command(entry: &PluginEntry, resolved_env: &HashMap<String, String>
 /// Seatbelt profile for a sandbox policy, or `None` when the policy needs
 /// no OS-level confinement.
 ///
-/// Only `network: deny` is enforced at the OS boundary, and only on macOS
-/// (via `sandbox-exec`). Filesystem and memory limits stay advisory -- see
-/// [`SandboxPolicy`].
+/// Enforced at the OS boundary on macOS (via `sandbox-exec`):
+///
+/// - `network: deny` -- all network operations are denied.
+/// - `fs_allow` -- when non-empty, the plugin runs fully contained
+///   (`deny default`) with writes permitted only under the listed paths.
+///   Reads stay unrestricted so dynamic loading keeps working. Paths are
+///   canonicalized because Seatbelt matches the resolved path (`/tmp` is a
+///   symlink to `/private/tmp` on macOS).
+///
+/// `max_memory_mb` stays advisory -- see [`SandboxPolicy`].
 #[cfg(target_os = "macos")]
 fn seatbelt_profile(policy: &SandboxPolicy) -> Option<String> {
-    if policy.network != crate::manifest::NetworkPolicy::Deny {
+    let confine_network = policy.network == crate::manifest::NetworkPolicy::Deny;
+    let confine_writes = !policy.fs_allow.is_empty();
+    if !confine_network && !confine_writes {
         return None;
     }
-    Some("(version 1)\n(allow default)\n(deny network*)\n".to_string())
+
+    if !confine_writes {
+        return Some("(version 1)\n(allow default)\n(deny network*)\n".to_string());
+    }
+
+    // Containment needs an explicit allow-list of runtime primitives: the
+    // Rust runtime allocates guard pages (mach), dynamic loading reads files,
+    // and the plugin writes its protocol responses to stdout pipes.
+    let mut profile = String::from(
+        "(version 1)\n\
+         (deny default)\n\
+         (allow process*)\n\
+         (allow file-read*)\n\
+         (allow mach*)\n\
+         (allow sysctl*)\n\
+         (allow ipc-posix*)\n\
+         (allow signal)\n",
+    );
+    if !confine_network {
+        profile.push_str("(allow network*)\n");
+    }
+    for path in &policy.fs_allow {
+        let canonical =
+            std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path));
+        let escaped = canonical
+            .display()
+            .to_string()
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        profile.push_str(&format!("(allow file-write* (subpath \"{escaped}\"))\n"));
+    }
+    Some(profile)
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -240,6 +240,49 @@ async fn macos_network_deny_is_enforced() {
     host.shutdown_all().await;
 }
 
+/// Filesystem write confinement is macOS-only as well.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn macos_filesystem_writes_are_confined_to_fs_allow() {
+    let temp = tempfile::tempdir().unwrap();
+    let allowed_dir = temp.path().join("allowed");
+    std::fs::create_dir_all(&allowed_dir).unwrap();
+
+    let mut env = HashMap::new();
+    env.insert(
+        "ECHO_WRITE_PROBE".to_string(),
+        EnvValue::Literal("1".into()),
+    );
+    env.insert(
+        "ECHO_WRITE_ALLOWED".to_string(),
+        EnvValue::Literal(allowed_dir.join("ok.txt").to_string_lossy().into_owned()),
+    );
+    env.insert(
+        "ECHO_WRITE_DENIED".to_string(),
+        EnvValue::Literal(
+            temp.path()
+                .join("blocked.txt")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    );
+
+    let mut entry = echo_entry("echo", env);
+    entry.sandbox.fs_allow = vec![allowed_dir.to_string_lossy().into_owned()];
+
+    let mut host = PluginHost::new();
+    host.load_plugin(&entry).await.unwrap();
+    let output = host
+        .invoke("echo::reflect", serde_json::json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        output,
+        serde_json::json!({ "allowed": true, "denied": false })
+    );
+    host.shutdown_all().await;
+}
+
 #[tokio::test]
 async fn draining_plugin_rejects_new_invocations() {
     // Directly exercises the lifecycle-gated rejection path: once a plugin

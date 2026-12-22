@@ -93,6 +93,23 @@ fn main() {
                     out.flush().unwrap();
                     continue;
                 }
+                // `ECHO_WRITE_PROBE` reports whether writes to two paths
+                // succeed, so filesystem sandbox policy can be observed.
+                if std::env::var("ECHO_WRITE_PROBE").is_ok() {
+                    let allowed_path = std::env::var("ECHO_WRITE_ALLOWED").unwrap_or_default();
+                    let denied_path = std::env::var("ECHO_WRITE_DENIED").unwrap_or_default();
+                    let resp = serde_json::json!({
+                        "status": "InvokeOk",
+                        "data": { "output": {
+                            "allowed": std::fs::write(&allowed_path, b"x").is_ok(),
+                            "denied": std::fs::write(&denied_path, b"x").is_ok(),
+                        }}
+                    });
+                    serde_json::to_writer(&mut out, &resp).unwrap();
+                    writeln!(out).unwrap();
+                    out.flush().unwrap();
+                    continue;
+                }
                 let input = req
                     .get("params")
                     .and_then(|p| p.get("input"))

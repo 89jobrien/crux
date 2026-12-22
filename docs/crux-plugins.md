@@ -228,7 +228,7 @@ sandbox = { env_allow = ["HTTPS_PROXY"], network = "deny", fs_allow = ["/tmp/wor
 | --------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `env_allow`     | Enforced by the host: the child environment is cleared and only manifest `env` plus allowlisted variables are set |
 | `network`       | `deny` is enforced on macOS via `sandbox-exec` (Seatbelt); advisory on other platforms                            |
-| `fs_allow`      | Advisory -- forwarded to the plugin for self-enforcement                                                          |
+| `fs_allow`      | When non-empty, writes are confined to these paths on macOS; reads stay unrestricted. Advisory elsewhere          |
 | `max_memory_mb` | Advisory -- forwarded to the plugin for self-enforcement                                                          |
 
 The resolved policy is always passed to the plugin as `CRUX_SANDBOX_POLICY`
