@@ -392,7 +392,7 @@ Check whether a path exists on the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exists": SchemaProperty { schema: Boolean, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `fs::glob`
 
@@ -411,7 +411,7 @@ Expand a glob pattern and return matching filesystem paths.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"paths": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }))`
 
 ## `fs::read`
 
@@ -430,7 +430,7 @@ Read the contents of a file from the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"content": SchemaProperty { schema: String, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `fs::write`
 
@@ -450,7 +450,7 @@ Write content to a file on the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"path": SchemaProperty { schema: String, required: true }, "written": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `git::diff`
 
