@@ -1100,6 +1100,8 @@ Run a shell command and capture stdout/stderr without failing on non-zero exit.
 
 ## `sqlite::delete`
 
+Delete rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1111,10 +1113,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::exec`
 
+Execute a SQL statement and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1126,10 +1130,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::insert`
 
+Insert a row and return its rowid.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1141,10 +1147,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"last_insert_rowid": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::query_many`
 
+Run a SELECT and return every row as an object keyed by column name.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1156,10 +1164,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }) }, required: true }}, additional: None }))`
 
 ## `sqlite::query_one`
 
+Run a SELECT expecting exactly one row and return it.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1171,10 +1181,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"row": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }), required: true }}, additional: None }))`
 
 ## `sqlite::update`
 
+Update rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1186,10 +1198,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::upsert`
 
+Insert or replace rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1201,7 +1215,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `task::create`
 
