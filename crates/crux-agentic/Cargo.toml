@@ -14,12 +14,14 @@ categories.workspace = true
 include = ["src/**/*"]
 
 [features]
+default = ["llm"]
 docker = ["dep:bollard", "dep:futures"]
+llm = ["dep:crux-baml"]
 
 [dependencies]
 bollard = { version = "0.20", optional = true }
 chrono = { workspace = true }
-crux-baml = { workspace = true } #unified
+crux-baml = { workspace = true, optional = true } #unified
 crux-model = { workspace = true } #unified
 crux-plugin = { workspace = true } #unified
 crux-runtime = { workspace = true } #unified

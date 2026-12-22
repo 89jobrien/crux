@@ -48,7 +48,7 @@ where
 
 /// Register all built-in handlers into the given registry.
 ///
-/// This includes stdlib, agentic, and (with `baml` feature) BAML handlers.
+/// This includes stdlib, agentic, and (with the `llm` feature) BAML handlers.
 pub fn register_all(registry: &mut HandlerRegistry) {
     register_all_with_plugins(registry, Vec::new());
 }
@@ -75,7 +75,10 @@ pub fn register_all_with_plugins(registry: &mut HandlerRegistry, plugin_handlers
     // structured ones — so provider selection, retries, and output parsing all
     // live behind BAML. The `LlmProvider` port in `provider` stays public for
     // direct Rust callers.
+    #[cfg(feature = "llm")]
     crux_baml::register_all_with_plugins(registry, plugin_handlers);
+    #[cfg(not(feature = "llm"))]
+    let _ = plugin_handlers;
 
     register_judgment_handlers(registry);
 }
