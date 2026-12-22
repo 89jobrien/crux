@@ -1260,7 +1260,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"branches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"current": SchemaProperty { schema: Boolean, required: true }, "name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `text::parse_diff`
 
@@ -1277,7 +1277,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"files": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "hunks": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"lines": SchemaProperty { schema: Array { items: String }, required: true }, "new_start": SchemaProperty { schema: Integer, required: true }, "old_start": SchemaProperty { schema: Integer, required: true }}, additional: None }) }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `text::parse_frontmatter`
 
@@ -1294,7 +1294,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"body": SchemaProperty { schema: String, required: true }, "frontmatter": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `text::parse_jsonl`
 
@@ -1311,7 +1311,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `text::parse_vimgrep`
 
@@ -1328,7 +1328,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"matches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"col": SchemaProperty { schema: Integer, required: true }, "file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "text": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::build_cleanup_plan`
 
