@@ -45,6 +45,14 @@ jobs:
       - name: Rust fmt
         run: cargo fmt --all -- --check
 
+      # Keep docs debt owned: every TODO(docs) marker must reference an issue.
+      - name: Check TODO(docs) markers are tracked
+        run: |
+          if git grep -nE 'TODO\(docs\)' -- '*.md'; then
+            echo "ERROR: TODO(docs) markers must reference an issue, e.g. TODO(docs #139)."
+            exit 1
+          fi
+
       - name: Generate BAML client
         working-directory: crates/crux-baml
         run: mise exec -- baml-cli generate

@@ -8,8 +8,6 @@
 
 ## Crates
 
-<!-- TODO(docs): Add the missing crux-task crate page and index entry. -->
-
 - [crux-dsl](./crates/crux-dsl.md)
 - [crux-domain](./crates/crux-domain.md)
 - [crux-macros](./crates/crux-macros.md)
@@ -27,6 +25,7 @@
 - [crux-schema](./crates/crux-schema.md)
 - [crux-regression](./crates/crux-regression.md)
 - [crux-typesafe](./crates/crux-typesafe.md)
+- [crux-task](./crates/crux-task.md)
 - [xtask](./crates/xtask.md)
 
 ## Reference
