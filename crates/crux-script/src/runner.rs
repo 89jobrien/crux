@@ -1464,6 +1464,10 @@ impl Runner {
                         self.execute_typed_handler_step(ctx, handler, &current, expr_ctx, scopes)
                             .await?
                     }
+                    TypedStepKind::Delegate { node } => {
+                        self.execute_typed_delegate(ctx, node, &current, expr_ctx)
+                            .await?
+                    }
                     TypedStepKind::Pipe { node, stages } => {
                         self.execute_typed_pipe(ctx, step, node, stages, current, expr_ctx, scopes)
                             .await?
@@ -1499,6 +1503,36 @@ impl Runner {
             }
             Ok(current)
         })
+    }
+
+    /// Execute a `delegate:` node through the runtime's scoped delegation boundary.
+    async fn execute_typed_delegate(
+        &self,
+        ctx: &mut CruxCtx,
+        node: &DelegateNode,
+        current_input: &Value,
+        expr_ctx: &mut ExprContext,
+    ) -> Result<Value, CruxErr> {
+        let step_name = node.name.as_deref().unwrap_or(&node.delegate);
+        let agent = self.registry.agent_binding(&node.delegate).ok_or_else(|| {
+            CruxErr::step_failed(step_name, format!("agent not found: {}", node.delegate))
+        })?;
+
+        let input = current_input.clone();
+        let budget = node.budget.as_ref().map(budget_from_def).transpose()?;
+        let agent_name = node.delegate.clone();
+        let executor = Arc::clone(&agent.contextual_runner);
+        let output = ctx
+            .delegate_registered(step_name, &agent_name, budget, move |child_ctx| {
+                executor(child_ctx, input)
+            })
+            .await?;
+
+        expr_ctx.steps.insert(
+            step_name.to_string(),
+            StepResult::scalar(output.clone(), None),
+        );
+        Ok(output)
     }
 
     /// Run a step's `on_error:` fallback handler (#88) as a traced sub-step named

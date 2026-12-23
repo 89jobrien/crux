@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::expr::{ExprContext, ExprError, ParsedExpression, TemplateSegment, parse_expression};
 use crate::metadata::{ConfidenceCapability, ObjectSchema, ValueSchema};
 use crate::schema::{
-    ArmDef, BudgetDef, ForEachNode, JoinAllNode, OnErrorDef, PipeNode, PipelineDef,
+    ArmDef, BudgetDef, DelegateNode, ForEachNode, JoinAllNode, OnErrorDef, PipeNode, PipelineDef,
     PipelineDisplayDef, PollNode, RepeatNode, RouteBranch, RouteNode, SpeculateNode, StepNode,
     WhileNode,
 };
@@ -369,6 +369,9 @@ impl fmt::Debug for TypedRouteBranch {
 #[allow(dead_code)]
 pub(crate) enum TypedStepKind {
     Handler(Box<TypedHandlerStep>),
+    Delegate {
+        node: DelegateNode,
+    },
     Pipe {
         node: PipeNode,
         stages: Vec<TypedArm>,
@@ -451,6 +454,7 @@ impl TypedStep {
                             .is_some_and(TypedValue::reads_handler_confidence)
                     })
             }
+            TypedStepKind::Delegate { .. } => false,
             TypedStepKind::Pipe { stages, .. }
             | TypedStepKind::JoinAll { arms: stages, .. }
             | TypedStepKind::Speculate { arms: stages, .. } => {
@@ -563,6 +567,10 @@ impl TypedPipeline {
         self.steps.len()
     }
 
+    /// Whether every top-level step can run through the typed executor.
+    ///
+    /// Combinator nodes are typed but still execute through the legacy path,
+    /// which passes raw values to closure handlers instead of `StepInvocation`.
     pub(crate) fn supports_simple_execution(&self) -> bool {
         self.steps
             .iter()
@@ -587,7 +595,8 @@ impl TypedPipeline {
             .find(|typed| typed.name == step)
             .and_then(|typed| match &typed.kind {
                 TypedStepKind::Handler(handler) => handler.args.as_ref(),
-                TypedStepKind::Pipe { .. }
+                TypedStepKind::Delegate { .. }
+                | TypedStepKind::Pipe { .. }
                 | TypedStepKind::JoinAll { .. }
                 | TypedStepKind::RouteOnConfidence { .. }
                 | TypedStepKind::Speculate { .. }
