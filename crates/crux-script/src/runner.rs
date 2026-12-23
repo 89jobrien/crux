@@ -220,12 +220,6 @@ impl Runner {
         self.run_core(pipeline, input, Some(previous), mode).await
     }
 
-    /// Run without pre-flight validation. Use for tests or REPL.
-    pub async fn run_unchecked(&self, pipeline: &PipelineDef, input: Value) -> Crux<Value> {
-        self.run_core(pipeline, input, None, ReplayMode::Strict)
-            .await
-    }
-
     /// Compile through the compatibility validation view, preserving raw replay execution.
     fn compile_or_fail(&self, pipeline: &PipelineDef) -> Option<Crux<Value>> {
         let report = crate::validator::validate_pipeline(pipeline, &self.registry);
@@ -3597,27 +3591,6 @@ steps:
         assert!(
             err.to_string().contains("validation"),
             "expected validation error, got: {err}"
-        );
-    }
-
-    #[tokio::test]
-    async fn run_unchecked_skips_validation() {
-        let yaml = r#"
-pipeline: bad
-steps:
-  - step: s1
-    handler: shell::nonexistent
-"#;
-        let pipeline = crate::load(yaml).unwrap();
-        let reg = HandlerRegistry::new();
-        let runner = Runner::new(Arc::new(reg));
-        // run_unchecked should attempt execution (and fail at handler lookup, not validation)
-        let crux = runner.run_unchecked(&pipeline, serde_json::json!({})).await;
-        assert!(crux.value().is_err());
-        let err = crux.value().unwrap_err();
-        assert!(
-            !err.to_string().contains("validation"),
-            "unchecked should not validate, got: {err}"
         );
     }
 }
