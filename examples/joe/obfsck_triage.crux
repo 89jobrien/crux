@@ -1,4 +1,6 @@
 pipeline: obfsck_triage
+input_schema:
+  type: dynamic
 # Parse obfsck findings, classify true vs false positives, and suggest
 # allowlist entries for false positives.
 budget: { calls: 8 }

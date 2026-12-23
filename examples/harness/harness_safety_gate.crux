@@ -1,25 +1,28 @@
 pipeline: harness_safety_gate
+input_schema:
+  type: dynamic
 # Validate a proposed HarnessDiff against safety policy and approval gate.
 # Routes through hard-cap validation, then approval if required.
 budget: { calls: 6 }
 
 steps:
   - step: validate_diff
-    handler: harness::safety_validate
+    handler: llm::analyze
     args:
-      diff: "{{ input.diff }}"
-      base_profile: "{{ input.base_profile }}"
+      subject: "HarnessDiff safety validation"
+      evidence: "{{ input.diff }}"
     # Check hard caps: memory, CPU, timeout, forbidden syscalls
 
   - step: check_approval_required
-    handler: harness::approval_check
+    handler: llm::analyze
     args:
-      diff: "{{ input.diff }}"
+      subject: "Approval gate check"
+      evidence: "{{ input.diff }}"
     # Returns whether network_access_change or syscall_additions
     # trigger the requires_approval policy gate
 
   - route_on_confidence: gate
-    value: "{{ input.confidence }}"
+    value: "{{ steps.validate_diff.confidence }}"
     routes:
       - range: "[0.0, 0.3)"
         label: hard_reject

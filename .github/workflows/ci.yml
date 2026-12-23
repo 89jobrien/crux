@@ -120,6 +120,17 @@ jobs:
           done
           exit "$fail"
 
+      # Strict compilation requires complete handler contracts and rejects
+      # dynamic boundaries, so every checked-in example must declare its
+      # input schema and route only on typed values.
+      - name: Strict-check all example pipelines
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            ./target/debug/crux check -S "$f" || fail=1
+          done < <(find examples -name '*.crux' -o -name '*.yaml' -o -name '*.yml' | sort)
+          exit "$fail"
+
       - name: Check handler catalog drift
         run: |
           ./target/debug/crux handlers --output "$RUNNER_TEMP/handler-catalog-generated.md"

@@ -1,4 +1,6 @@
 pipeline: pr_review
+input_schema:
+  type: dynamic
 # Full PR review pipeline (sentinel-style). Fan out to all signal sources in
 # parallel, weight the signals, then speculate on the verdict before routing
 # to the appropriate GitHub action.
@@ -48,7 +50,7 @@ steps:
         # 0.0-1.0: fraction of changed lines with no blocking finding
 
   - speculate: verdict
-    mode: pick_best
+    mode: first_ok
     arms:
       - step: approve
         handler: review::approve
@@ -61,7 +63,7 @@ steps:
         # Suggestions only; approve with inline annotations but do not block merge.
 
   - route_on_confidence: post
-    value: "{{ input.confidence }}"
+    value: "{{ steps.weight_signals.confidence }}"
     routes:
       - range: "[0.0, 0.5)"
         label: uncertain

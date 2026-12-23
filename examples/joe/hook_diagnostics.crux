@@ -1,4 +1,6 @@
 pipeline: hook_diagnostics
+input_schema:
+  type: dynamic
 # List active hooks, measure overhead, and find recent failures.
 # Useful for debugging slow commits or unexpected hook rejections.
 budget: { calls: 8 }

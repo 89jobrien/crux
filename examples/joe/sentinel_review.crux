@@ -1,4 +1,6 @@
 pipeline: sentinel_review
+input_schema:
+  type: dynamic
 # Structured diff review: gather diff, normalize findings, classify severity,
 # and emit fixes. Models the sentinel code review workflow.
 budget: { tokens: 15000 }

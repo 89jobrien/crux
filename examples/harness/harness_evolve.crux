@@ -1,4 +1,6 @@
 pipeline: harness_evolve
+input_schema:
+  type: dynamic
 # Propose resource changes to a harness profile based on run metrics.
 # Computes a diff, validates against safety policy, and routes to
 # approval or auto-apply depending on the change severity.
@@ -19,16 +21,17 @@ steps:
         # Compute a HarnessDiff from current profile + metrics
 
   - step: safety_check
-    handler: harness::safety_validate
+    handler: llm::analyze
     args:
-      diff: ""
-      base_profile: "{{ input.base_profile }}"
+      subject: "HarnessDiff safety validation"
+      evidence: "{{ steps.gather.output }}"
     # Validate proposed diff against SafetyPolicy hard caps
 
   - step: classify_risk
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      function: ClassifyRisk
+      subject: "HarnessDiff risk classification"
+      evidence: "{{ steps.safety_check.output }}"
     # Score the change: memory-only bumps are low risk,
     # syscall/network changes are high risk
 

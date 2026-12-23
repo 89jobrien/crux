@@ -1,4 +1,6 @@
 pipeline: ci_review_combo
+input_schema:
+  type: dynamic
 # Combined CI + review gate. Runs CI checks and code review in parallel,
 # merges findings, and produces a single go/no-go verdict.
 budget: { calls: 18, duration_ms: 120000 }
@@ -36,7 +38,7 @@ steps:
         # Score clean-line fraction
 
   - speculate: decision
-    mode: pick_best
+    mode: first_ok
     arms:
       - step: ship
         handler: review::approve

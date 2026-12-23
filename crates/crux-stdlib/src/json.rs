@@ -140,7 +140,7 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::filter_nonempty")
             .describe("Filter an array to items where a given field is non-empty.")
             .args(ArgSchema::new().optional("field", ArgType::String))
-            .input_schema(object_schema())
+            .input_schema(ValueSchema::Dynamic)
             .output_schema(ValueSchema::object(
                 ObjectSchema::new().required("items", ValueSchema::array(ValueSchema::Dynamic)),
             ))

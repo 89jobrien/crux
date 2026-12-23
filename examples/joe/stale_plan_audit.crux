@@ -1,4 +1,6 @@
 pipeline: stale_plan_audit
+input_schema:
+  type: dynamic
 # Cross-check plan docs against git log to flag status mismatches.
 # Plans marked 'done' with no matching commits, or 'open' plans that
 # appear to have landed.

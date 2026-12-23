@@ -1,4 +1,6 @@
 pipeline: enrich_health
+input_schema:
+  type: dynamic
 # Input: { function: "AssessHealth", input: { name, pushed_at, commit_dates, open_issues } }
 # Output: { status: "...", confidence: 0.0, reason: "..." }
 budget: { calls: 2 }

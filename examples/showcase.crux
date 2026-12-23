@@ -1,4 +1,6 @@
 pipeline: showcase
+input_schema:
+  type: dynamic
 # Demonstrates crux pipeline capabilities using only built-in handlers.
 # No API keys or repo state required -- fully self-contained.
 #

@@ -1,4 +1,6 @@
 pipeline: fault_resume
+input_schema:
+  type: dynamic
 display:
   title: Fault & Resume
   output: always

@@ -1,4 +1,6 @@
 pipeline: cross_project_sync
+input_schema:
+  type: dynamic
 # Detect and propagate shared dependency updates across workspace projects.
 # When a library crate (devkit, crux-types) bumps its version, find all
 # downstream consumers and update their Cargo.toml references.

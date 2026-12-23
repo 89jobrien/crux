@@ -1,4 +1,6 @@
 pipeline: eod_ritual
+input_schema:
+  type: dynamic
 # End-of-day closing ritual: run cargo gate, update handoff, check stale
 # todos, and produce a session summary.
 budget: { calls: 10, duration: "5m" }
