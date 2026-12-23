@@ -1,4 +1,6 @@
 pipeline: harness_canary
+input_schema:
+  type: dynamic
 # Canary-deploy a candidate harness profile alongside the baseline.
 # Run a workload on both, compare metrics, and promote or rollback.
 budget: { calls: 10 }
@@ -24,9 +26,10 @@ steps:
         # Run same workload against candidate profile
 
   - step: diff_metrics
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      function: CompareMetrics
+      subject: "Canary metrics comparison"
+      evidence: "{{ steps.run_canary.output }}"
     # Compare p95 latency, error rate, resource usage
 
   - step: promote_decision

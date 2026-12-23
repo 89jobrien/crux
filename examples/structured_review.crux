@@ -1,4 +1,6 @@
 pipeline: structured_review
+input_schema:
+  type: dynamic
 # Demonstrates caller-supplied structured output, and why it composes with
 # `llm::confidence` rather than replacing it.
 #

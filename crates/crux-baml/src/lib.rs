@@ -56,4 +56,22 @@ mod tests {
         let mut registry = crux_script::HandlerRegistry::new();
         super::register_all(&mut registry);
     }
+
+    #[test]
+    fn every_baml_handler_declares_a_complete_contract() {
+        let mut registry = crux_script::HandlerRegistry::new();
+        super::register_all(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

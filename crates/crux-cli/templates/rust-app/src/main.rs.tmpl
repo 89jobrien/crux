@@ -1,0 +1,31 @@
+use std::sync::Arc;
+
+use crux_script::{HandlerMetadata, HandlerRegistry, Runner, load_file};
+use serde_json::{Value, json};
+
+#[tokio::main]
+async fn main() {
+    let mut registry = HandlerRegistry::new();
+    registry.handler_value_with_metadata(
+        HandlerMetadata::dynamic("app::hello"),
+        |input: Value| async move {
+            Ok(json!({ "message": "hello from Crux", "input": input }))
+        },
+    );
+
+    let pipeline = load_file("pipelines/main.crux").expect("pipelines/main.crux is valid");
+    let trace = Runner::new(Arc::new(registry))
+        .run(&pipeline, Value::Null)
+        .await;
+
+    match trace.value() {
+        Ok(value) => println!(
+            "{}",
+            serde_json::to_string_pretty(value).expect("trace output is serializable")
+        ),
+        Err(error) => {
+            eprintln!("pipeline failed: {error}");
+            std::process::exit(1);
+        }
+    }
+}

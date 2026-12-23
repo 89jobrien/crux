@@ -1,0 +1,11 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# The facade crate; its library target is named `crux`.
+crux-dsl = "{{version}}"
+# `#[crux::agent]` expansion refers to `crux_runtime` paths directly.
+crux-runtime = "{{version}}"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

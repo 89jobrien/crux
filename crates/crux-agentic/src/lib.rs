@@ -48,7 +48,7 @@ where
 
 /// Register all built-in handlers into the given registry.
 ///
-/// This includes stdlib, agentic, and (with `baml` feature) BAML handlers.
+/// This includes stdlib, agentic, and (with the `llm` feature) BAML handlers.
 pub fn register_all(registry: &mut HandlerRegistry) {
     register_all_with_plugins(registry, Vec::new());
 }
@@ -75,7 +75,10 @@ pub fn register_all_with_plugins(registry: &mut HandlerRegistry, plugin_handlers
     // structured ones — so provider selection, retries, and output parsing all
     // live behind BAML. The `LlmProvider` port in `provider` stays public for
     // direct Rust callers.
+    #[cfg(feature = "llm")]
     crux_baml::register_all_with_plugins(registry, plugin_handlers);
+    #[cfg(not(feature = "llm"))]
+    let _ = plugin_handlers;
 
     register_judgment_handlers(registry);
 }
@@ -162,7 +165,7 @@ mod tests {
         let mut without_key = HandlerRegistry::new();
         register_all(&mut without_key);
         assert!(
-            without_key.get_handler(JUDGE_SCORE).is_none(),
+            without_key.get_metadata(JUDGE_SCORE).is_none(),
             "{JUDGE_SCORE} must stay unregistered without a key so unconfigured \
              pipelines keep their current handler set"
         );
@@ -201,7 +204,7 @@ mod tests {
         let mut registry = HandlerRegistry::new();
         register_all(&mut registry);
         assert!(
-            registry.get_handler(JUDGE_SCORE).is_none(),
+            registry.get_metadata(JUDGE_SCORE).is_none(),
             "a whitespace-only key must not register {JUDGE_SCORE}"
         );
 

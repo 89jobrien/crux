@@ -1,4 +1,6 @@
 pipeline: multi_repo_triage
+input_schema:
+  type: dynamic
 # Triage issues across multiple repos. Parses tags, deduplicates,
 # scores urgency, and groups by repo for dispatch.
 budget: { calls: 15 }

@@ -1,4 +1,6 @@
 pipeline: sys_triage
+input_schema:
+  type: dynamic
 # Sample macOS process + disk usage and report. READ-ONLY: this pipeline never
 # kills anything and never deletes anything. It terminates at a proposal,
 # matching the authority model in the `sys-usage` skill — a human reviews the

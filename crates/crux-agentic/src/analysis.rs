@@ -2,7 +2,10 @@
 
 use chrono::{DateTime, Utc};
 use crux_runtime::prelude::CruxErr;
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -39,6 +42,21 @@ fn register_latency_profile(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_LATENCY_PROFILE)
             .describe("Profile step latencies and identify slow outliers.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required(
+                        "slow_steps",
+                        ValueSchema::array(ValueSchema::object(
+                            ObjectSchema::new()
+                                .required("name", ValueSchema::String)
+                                .required("duration_ms", ValueSchema::Number)
+                                .required("ratio_to_median", ValueSchema::Number),
+                        )),
+                    )
+                    .required("median_ms", ValueSchema::Number),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -102,6 +120,21 @@ fn register_token_spend(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_TOKEN_SPEND)
             .describe("Tally token spend per step and identify top consumers.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required(
+                        "by_step",
+                        ValueSchema::array(ValueSchema::object(
+                            ObjectSchema::new()
+                                .required("name", ValueSchema::String)
+                                .required("tokens", ValueSchema::Integer),
+                        )),
+                    )
+                    .required("total", ValueSchema::Integer)
+                    .required("top3", ValueSchema::array(ValueSchema::String)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -146,6 +179,19 @@ fn register_failure_clusters(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_FAILURE_CLUSTERS)
             .describe("Cluster failed steps by error kind.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "clusters",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("kind", ValueSchema::String)
+                            .required("count", ValueSchema::Integer)
+                            .required("step_names", ValueSchema::array(ValueSchema::String)),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -190,6 +236,20 @@ fn register_replay_cache_hits(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_REPLAY_CACHE_HITS)
             .describe("Compute per-step replay cache hit/miss ratios.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "by_step",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("name", ValueSchema::String)
+                            .required("hits", ValueSchema::Integer)
+                            .required("misses", ValueSchema::Integer)
+                            .required("ratio", ValueSchema::Number),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -237,53 +297,77 @@ fn register_replay_cache_hits(registry: &mut HandlerRegistry) {
 }
 
 fn register_tighten_budget(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::ANALYSIS_TIGHTEN_BUDGET)
-            .describe("Suggest a tighter token budget based on actual spend ratio.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(
-        handlers::ANALYSIS_TIGHTEN_BUDGET,
-        |input: Value| async move {
-            let spend = input
-                .pointer("/token_spend/total")
-                .and_then(|t| t.as_f64())
-                .unwrap_or(0.0);
-            let budget = input
-                .pointer("/budget/tokens")
-                .and_then(|t| t.as_f64())
-                .unwrap_or(1.0);
+    let metadata = HandlerMetadata::new(handlers::ANALYSIS_TIGHTEN_BUDGET)
+        .describe("Suggest a tighter token budget based on actual spend ratio.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .optional(
+                    "suggestion",
+                    ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("current_budget", ValueSchema::Number)
+                            .required("actual_spend", ValueSchema::Number)
+                            .required("ratio", ValueSchema::Number)
+                            .required("suggested_budget", ValueSchema::Integer),
+                    ),
+                )
+                .optional("ratio", ValueSchema::Number),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
+        let spend = input
+            .pointer("/token_spend/total")
+            .and_then(|t| t.as_f64())
+            .unwrap_or(0.0);
+        let budget = input
+            .pointer("/budget/tokens")
+            .and_then(|t| t.as_f64())
+            .unwrap_or(1.0);
 
-            let ratio = if budget > 0.0 { spend / budget } else { 0.0 };
+        let ratio = if budget > 0.0 { spend / budget } else { 0.0 };
 
-            if ratio > BUDGET_TIGHTEN_THRESHOLD {
-                let suggested = (spend * BUDGET_TIGHTEN_FACTOR).ceil() as u64;
-                Ok(HandlerOutput::with_confidence(
-                    json!({
-                        "suggestion": {
-                            "current_budget": budget,
-                            "actual_spend": spend,
-                            "ratio": ratio,
-                            "suggested_budget": suggested
-                        }
-                    }),
-                    (ratio as f32).min(1.0),
-                ))
-            } else {
-                Ok(HandlerOutput::with_confidence(
-                    json!({"ratio": ratio}),
-                    (ratio as f32).min(1.0),
-                ))
-            }
-        },
-    );
+        if ratio > BUDGET_TIGHTEN_THRESHOLD {
+            let suggested = (spend * BUDGET_TIGHTEN_FACTOR).ceil() as u64;
+            Ok(HandlerOutput::with_confidence(
+                json!({
+                    "suggestion": {
+                        "current_budget": budget,
+                        "actual_spend": spend,
+                        "ratio": ratio,
+                        "suggested_budget": suggested
+                    }
+                }),
+                (ratio as f32).min(1.0),
+            ))
+        } else {
+            Ok(HandlerOutput::with_confidence(
+                json!({"ratio": ratio}),
+                (ratio as f32).min(1.0),
+            ))
+        }
+    });
 }
 
 fn register_compress_stages(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_COMPRESS_STAGES)
             .describe("Suggest pipeline stage compression for high token-fraction steps.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "suggestions",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("stage", ValueSchema::String)
+                            .required("reason", ValueSchema::String)
+                            .required("action", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -328,6 +412,19 @@ fn register_tune_retry(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_TUNE_RETRY)
             .describe("Suggest retry parameters for steps with recurring failures.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "suggestions",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("step_name", ValueSchema::String)
+                            .required("retry_count", ValueSchema::Integer)
+                            .required("backoff_ms", ValueSchema::Integer),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -375,6 +472,13 @@ fn register_patch_schema_check(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::ANALYSIS_PATCH_SCHEMA_CHECK)
             .describe("Validate a YAML patch against the pipeline schema.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("valid", ValueSchema::Boolean)
+                    .required("errors", ValueSchema::array(ValueSchema::String)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -399,6 +503,22 @@ fn register_replay_dry_run(registry: &mut HandlerRegistry) {
                 "In-process replay analysis: inspect a persisted trace for ordinal mismatches, \
                  failed steps, and budget/confidence issues without spawning a subprocess.",
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("ok", ValueSchema::Boolean)
+                    .required("mismatches", ValueSchema::array(ValueSchema::String))
+                    .optional("step_count", ValueSchema::Integer)
+                    .optional("confidence_avg", ValueSchema::Number)
+                    .optional("agent", ValueSchema::String)
+                    .optional(
+                        "pipeline_version",
+                        ValueSchema::Union {
+                            variants: vec![ValueSchema::String, ValueSchema::Null],
+                        },
+                    ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -516,4 +636,27 @@ fn register_replay_dry_run(registry: &mut HandlerRegistry) {
             }))
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_analysis_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

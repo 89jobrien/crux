@@ -53,7 +53,7 @@ fn handler_constants_match_registered_names() {
 
     for name in &constants {
         assert!(
-            reg.get_handler(name).is_some(),
+            reg.get_metadata(name).is_some(),
             "constant '{name}' does not match any registered handler"
         );
     }

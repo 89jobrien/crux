@@ -66,9 +66,10 @@ async fn handler_value_with_route_on_confidence_returns_error() {
     // `{{ steps.classify.confidence }}` it will get ExprError::NoConfidence,
     // which the runner surfaces as a StepFailed error on the Crux trace.
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("classify_handler", |_: Value| async {
-        Ok(json!({ "label": "plain" }))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("classify_handler"),
+        |_: Value| async { Ok(json!({ "label": "plain" })) },
+    );
     reg.handler("branch_low", branch_low);
     reg.handler("branch_high", branch_high);
 

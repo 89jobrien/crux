@@ -1,4 +1,6 @@
 pipeline: minibox_deploy
+input_schema:
+  type: dynamic
 # Full minibox deployment with canary and rollback support.
 # Extends container_deploy.crux with pre-deploy snapshot, canary traffic
 # splitting, and automatic rollback on health failure.
@@ -63,10 +65,10 @@ steps:
       cmd: "ssh minibox 'minibox-cli status --json'"
 
   - step: classify_health
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      input: "{{ steps.health_check.output }}"
-      function: Classify
+      subject: "Minibox health"
+      evidence: "{{ steps.health_check.output }}"
 
   - route_on_confidence: outcome
     value: "{{ steps.classify_health.confidence }}"

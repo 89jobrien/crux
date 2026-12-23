@@ -1,0 +1,11 @@
+use {{crate_ident}}::hello;
+
+#[tokio::test]
+async fn hello_greets_and_records_the_step() {
+    let trace = hello("crux".to_string()).await;
+    assert_eq!(trace.value().expect("agent succeeds").as_str(), "hello, crux");
+    assert!(
+        trace.steps.iter().any(|step| step.name == "greet"),
+        "the greet step must be recorded in the trace"
+    );
+}

@@ -75,11 +75,29 @@ enum Cli {
         #[arg(short, long)]
         output: Option<String>,
     },
-    /// Scaffold a new Crux Rust project and sample pipeline
+    /// Scaffold a new Crux project (pipeline, Rust app, or agent)
     Init {
         /// Destination directory
         #[arg(default_value = ".")]
         path: String,
+        /// Project template
+        #[arg(short, long, value_enum)]
+        template: Option<init::Template>,
+        /// Package/application name (default: derived from the directory)
+        #[arg(long)]
+        name: Option<String>,
+        /// Overwrite existing files without prompting
+        #[arg(long)]
+        force: bool,
+        /// Skip the editor schema and settings
+        #[arg(long)]
+        no_editor: bool,
+        /// Skip test fixtures
+        #[arg(long)]
+        no_fixtures: bool,
+        /// Accept defaults and never prompt
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Diagnose local capabilities and configuration without exposing secrets
     Doctor {
@@ -263,7 +281,23 @@ fn main() {
         } => {
             handlers::cmd_handlers(format, plugins.as_deref(), output.as_deref());
         }
-        Cli::Init { path } => init::cmd_init(&path),
+        Cli::Init {
+            path,
+            template,
+            name,
+            force,
+            no_editor,
+            no_fixtures,
+            yes,
+        } => init::cmd_init(init::InitOptions {
+            path,
+            template,
+            name,
+            force,
+            editor: no_editor.then_some(false),
+            fixtures: no_fixtures.then_some(false),
+            yes,
+        }),
         Cli::Doctor { plugins } => doctor::cmd_doctor(plugins.as_deref()),
         Cli::Test { fixture } => test_cmd::cmd_test(&fixture),
         Cli::ReplayDebug {

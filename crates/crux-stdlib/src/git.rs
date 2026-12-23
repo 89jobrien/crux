@@ -2,7 +2,8 @@
 
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
-    ArgSchema, ArgType, Capability, HandlerMetadata, HandlerRegistry, RiskLevel, SideEffect,
+    ArgSchema, ArgType, Capability, ConfidenceCapability, HandlerMetadata, HandlerRegistry,
+    ObjectSchema, RiskLevel, SideEffect, ValueSchema,
 };
 use serde_json::{Value, json};
 use tokio::process::Command;
@@ -17,6 +18,11 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("git::staged_files")
             .describe("List files staged for commit in the git index.")
             .args(ArgSchema::new().optional("cwd", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("files", ValueSchema::array(ValueSchema::String)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell])
             .capabilities(vec![Capability::Shell])
@@ -41,6 +47,11 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .optional("cwd", ArgType::String)
                     .optional("revision", ArgType::String),
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("diff", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell])
             .capabilities(vec![Capability::Shell])
@@ -69,6 +80,18 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .optional("cwd", ArgType::String)
                     .optional("n", ArgType::Integer),
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "commits",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("hash", ValueSchema::String)
+                            .required("subject", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell])
             .capabilities(vec![Capability::Shell])
@@ -100,6 +123,13 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("git::status")
             .describe("Return the porcelain git status and a boolean clean flag.")
             .args(ArgSchema::new().optional("cwd", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("porcelain", ValueSchema::String)
+                    .required("clean", ValueSchema::Boolean),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell])
             .capabilities(vec![Capability::Shell])
@@ -131,4 +161,27 @@ async fn git_cmd(args: &[&str], cwd: Option<&str>) -> Result<String, CruxErr> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_git_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

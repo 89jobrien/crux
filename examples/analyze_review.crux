@@ -1,4 +1,6 @@
 pipeline: analyze_review
+input_schema:
+  type: dynamic
 # Demonstrates the two LLM-backed analysis steps:
 #   llm::analyze     -- evidence in, summary + severity-tagged findings out
 #   llm::confidence  -- claim in, 0.0-1.0 support score out

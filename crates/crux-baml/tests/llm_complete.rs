@@ -24,10 +24,7 @@ async fn invoke(
     handler: &str,
     input: Value,
 ) -> Result<HandlerOutput, Box<dyn std::error::Error + Send + Sync>> {
-    let handler = registry
-        .get_handler(handler)
-        .unwrap_or_else(|| panic!("{handler} handler must be registered"));
-    Ok(handler(input).await.outcome?)
+    Ok(registry.execute(handler, input).await.outcome?)
 }
 
 fn schema() -> Value {

@@ -1,4 +1,6 @@
 pipeline: showcase_review
+input_schema:
+  type: dynamic
 # Fixture-mode code review gate. Reads a synthetic diff and findings file,
 # classifies severity, computes a score, and emits a verdict.
 # Demonstrates: join_all, pipe, ctrl::log (field/compact/pretty).

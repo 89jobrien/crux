@@ -1,7 +1,9 @@
 //! Handlers for todo parsing, urgency scoring, deduplication, grouping, and gate merging.
 
 use chrono::{DateTime, Utc};
-use crux_script::{HandlerMetadata, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, RiskLevel, ValueSchema,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -31,6 +33,11 @@ fn register_parse_repo_tags(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_PARSE_REPO_TAGS)
             .describe("Extract repo tag from todo metadata and attach it to each todo item.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("todos", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -61,13 +68,16 @@ fn register_parse_repo_tags(registry: &mut HandlerRegistry) {
 }
 
 fn register_score_urgency(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_SCORE_URGENCY)
-            .describe("Score and sort todos by urgency using priority weight and age in days.")
-            .risk(RiskLevel::Low)
-            .deterministic(false),
-    );
-    registry.handler_value(handlers::TRIAGE_SCORE_URGENCY, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_SCORE_URGENCY)
+        .describe("Score and sort todos by urgency using priority weight and age in days.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required("todos", ValueSchema::array(ValueSchema::Dynamic)),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(false);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let todos = input
             .get("todos")
             .and_then(|t| t.as_array())
@@ -114,6 +124,19 @@ fn register_deduplicate_intent(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_DEDUPLICATE_INTENT)
             .describe("Group todos with similar titles using normalized edit distance.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "groups",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("canonical", ValueSchema::String)
+                            .required("duplicates", ValueSchema::array(ValueSchema::Dynamic))
+                            .required("items", ValueSchema::array(ValueSchema::Dynamic)),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -169,13 +192,19 @@ fn register_deduplicate_intent(registry: &mut HandlerRegistry) {
 }
 
 fn register_group_by_repo(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_GROUP_BY_REPO)
-            .describe("Group todos into a map keyed by repo name.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::TRIAGE_GROUP_BY_REPO, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_GROUP_BY_REPO)
+        .describe("Group todos into a map keyed by repo name.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(ObjectSchema::new().required(
+            "repos",
+            ValueSchema::object(
+                ObjectSchema::new().additional(ValueSchema::array(ValueSchema::Dynamic)),
+            ),
+        )))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let todos = input
             .get("todos")
             .and_then(|t| t.as_array())
@@ -202,13 +231,26 @@ fn register_group_by_repo(registry: &mut HandlerRegistry) {
 }
 
 fn register_merge_results(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_MERGE_RESULTS)
-            .describe("Aggregate gate pass/fail results into a single summary.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::TRIAGE_MERGE_RESULTS, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_MERGE_RESULTS)
+        .describe("Aggregate gate pass/fail results into a single summary.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("passed", ValueSchema::Integer)
+                .required("failed", ValueSchema::Integer)
+                .required(
+                    "gates",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("gate", ValueSchema::String)
+                            .required("status", ValueSchema::String),
+                    )),
+                ),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let keys = [
             "cargo_fmt",
             "cargo_clippy",

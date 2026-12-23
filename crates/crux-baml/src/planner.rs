@@ -4,12 +4,25 @@ use crate::{
     baml_client::async_client::B, definitions::function_contracts, registry::BamlFunctionContract,
 };
 use crux_runtime::prelude::CruxErr;
-use crux_script::HandlerRegistry;
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, ValueSchema,
+};
 use serde_json::{Value, json};
 
 /// Register the `llm::plan` handler.
 pub fn register_plan(registry: &mut HandlerRegistry, extra_handlers: Vec<String>) {
-    registry.handler_value("llm::plan", move |input: Value| {
+    // `llm::plan` reads `goal` and `constraints` from the merged `args` object
+    // and ignores the upstream value, so its input contract is Dynamic.
+    let metadata = HandlerMetadata::new("llm::plan")
+        .describe("Generate a pipeline definition from a goal and optional constraints.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("pipeline_name", ValueSchema::String)
+                .required("yaml", ValueSchema::String),
+        ))
+        .confidence(ConfidenceCapability::Never);
+    registry.handler_value_with_metadata(metadata, move |input: Value| {
         let extra = extra_handlers.clone();
         async move {
             let goal = input

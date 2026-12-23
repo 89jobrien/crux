@@ -1,4 +1,6 @@
 pipeline: session_handoff
+input_schema:
+  type: dynamic
 # Session start orientation pipeline. Accepts pre-scanned workspace data as
 # input (dirty repos, handoffs, todos, worktrees, recent activity) and produces
 # a prioritized session briefing.

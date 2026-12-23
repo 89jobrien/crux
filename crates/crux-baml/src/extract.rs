@@ -5,12 +5,14 @@
 //! Adding a new BAML function requires only a new factory in `definitions.rs`
 //! — no match arm changes here.
 
+use crate::baml_client::ClientRegistry;
 use crate::baml_client::async_client::B;
 use crate::definitions::all_definitions;
 use crate::registry::BamlFunctionRegistry;
-use baml::ClientRegistry;
 use crux_runtime::prelude::CruxErr;
-use crux_script::HandlerRegistry;
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, ValueSchema,
+};
 use serde_json::{Value, json};
 
 /// Register the `llm::extract` handler with the default BAML client.
@@ -34,9 +36,37 @@ pub fn register_extract_with(
     fn_registry.register_extract_handler(registry, client_registry);
 }
 
+/// Output contract for `llm::decompose`: the tasks a spec breaks down into.
+fn decompose_output_schema() -> ValueSchema {
+    ValueSchema::object(
+        ObjectSchema::new().required(
+            "tasks",
+            ValueSchema::array(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("id", ValueSchema::String)
+                    .required("name", ValueSchema::String)
+                    .required("title", ValueSchema::String)
+                    .required("description", ValueSchema::String)
+                    .required("priority", ValueSchema::String)
+                    .required("status", ValueSchema::String)
+                    .required("files", ValueSchema::array(ValueSchema::String)),
+            )),
+        ),
+    )
+}
+
 /// Register the `llm::decompose` handler.
 pub fn register_decompose(registry: &mut HandlerRegistry) {
-    registry.handler_value("llm::decompose", |input: Value| async move {
+    let metadata = HandlerMetadata::new("llm::decompose")
+        .describe("Decompose a specification into structured tasks.")
+        .input_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("text", ValueSchema::String)
+                .additional(ValueSchema::Dynamic),
+        ))
+        .output_schema(decompose_output_schema())
+        .confidence(ConfidenceCapability::Never);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let text = input
             .get("text")
             .and_then(|v| v.as_str())

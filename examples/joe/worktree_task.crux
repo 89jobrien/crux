@@ -1,4 +1,6 @@
 pipeline: worktree_task
+input_schema:
+  type: dynamic
 # Isolated feature branch workflow using git worktrees. Creates a worktree,
 # runs a task in isolation, validates, merges back to main, and cleans up.
 # Mirrors the subagent protocol from atelier/orca-strait.

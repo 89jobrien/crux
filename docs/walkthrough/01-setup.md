@@ -1,7 +1,5 @@
 # Chapter 01 — Setup and First Agent
 
-<!-- TODO(docs): Replace stale Crux naming and align Agent, confidence, attempt, event, and ID details with current types. -->
-
 This chapter walks from zero to a working agent. By the end you will have a project that compiles,
 runs a two-step agent, and prints a structured trace as JSON.
 
@@ -50,11 +48,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-crux      = { version = "0.3", features = ["tokio-runtime"] }
+crux-dsl  = { version = "0.5", features = ["tokio-runtime"] }
 tokio      = { version = "1", features = ["full"] }
 serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
+
+The crate is published as `crux-dsl` but its library target is named `crux`, so the
+code imports `use crux::prelude::*;`.
 
 ### Feature flags
 
@@ -161,37 +162,44 @@ The `?` propagates errors through the agent in the normal Rust way. A failed ste
 
 Each `Step` carries these fields:
 
-| Field          | Type             | Description                                     |
-| -------------- | ---------------- | ----------------------------------------------- |
-| `name`         | `String`         | The label passed to `x.step(...)`.              |
-| `kind`         | `StepKind`       | `plain`, `delegation`, `speculation`, etc.      |
-| `status`       | `StepStatus`     | `ok`, `err`, `skipped`, `rejected`.             |
-| `confidence`   | `f64`            | 0.0–1.0 score; defaults to 1.0 for plain steps. |
-| `started_at`   | `DateTime<Utc>`  | Wall-clock start time (chrono, not `Instant`).  |
-| `duration_ms`  | `u64`            | Elapsed time for this step.                     |
-| `input_hash`   | `u64`            | Hash of the step name and ordinal.              |
-| `content_hash` | `Option<u64>`    | Hash of the output value, if present.           |
-| `output`       | `Option<Value>`  | Serialized output value.                        |
-| `error`        | `Option<String>` | Error message, if the step failed.              |
-| `attempt`      | `u32`            | Retry count; 0 for first attempt.               |
-| `events`       | `Vec<StepEvent>` | Sub-events emitted during step execution.       |
+| Field          | Type                     | Description                                                          |
+| -------------- | ------------------------ | -------------------------------------------------------------------- |
+| `stable_id`    | `Option<String>`         | Replay identity, independent of trace position.                      |
+| `name`         | `String`                 | The label passed to `x.step(...)`.                                   |
+| `kind`         | `StepKind`               | `plain`, `delegation`, `branch`, or `speculation`.                   |
+| `status`       | `StepStatus`             | `ok`, `err`, `skipped`, `rejected`.                                  |
+| `origin`       | `StepOrigin`             | `live` execution or `replayed` from a prior trace.                   |
+| `confidence`   | `f32`                    | 0.0–1.0 score; 1.0 for plain steps.                                  |
+| `started_at`   | `DateTime<Utc>`          | Wall-clock start time (chrono, not `Instant`).                       |
+| `duration_ms`  | `u64`                    | Elapsed time for this step.                                          |
+| `input_hash`   | `u64`                    | Hash of the step name and ordinal.                                   |
+| `content_hash` | `Option<u64>`            | Hash of the output value, if present.                                |
+| `output`       | `Option<Value>`          | Serialized output value.                                             |
+| `error`        | `Option<String>`         | Error message, if the step failed.                                   |
+| `cited_reason` | `Option<CitedReason>`    | Failure reason with a source citation.                               |
+| `attempt`      | `u32`                    | 1 on the first live attempt, incremented per retry, 0 when replayed. |
+| `events`       | `Vec<serde_json::Value>` | Intermediate events emitted during the step.                         |
+| `metadata`     | `HashMap<String, Value>` | Arbitrary per-step metadata.                                         |
+| `findings`     | `Vec<CitedFinding>`      | Structured diagnostic findings.                                      |
 
 ### 3. `Crux<T>` replaces `Result<T, E>`
 
 The return type of an agent is `Crux<T>`, not `Result<T, E>`. It is a fused value-and-trace:
 
-| Field         | Type                    | Description                                 |
-| ------------- | ----------------------- | ------------------------------------------- |
-| `id`          | `CruxId`                | Unique run identifier (UUID).               |
-| `agent`       | `String`                | Name of the agent that produced this value. |
-| `value`       | `Result<T, CruxErr>`    | The final output or error.                  |
-| `steps`       | `Vec<Step>`             | All steps recorded during this run.         |
-| `children`    | `Vec<Crux<Value>>`      | Sub-traces from delegations or speculation. |
-| `started_at`  | `DateTime<Utc>`         | Wall-clock start time.                      |
-| `finished_at` | `Option<DateTime<Utc>>` | Wall-clock end time (set by `finalize()`).  |
+| Field         | Type                    | Description                                    |
+| ------------- | ----------------------- | ---------------------------------------------- |
+| `id`          | `CruxId`                | Unique run identifier (`crux_`-prefixed ULID). |
+| `agent`       | `String`                | Name of the agent that produced this value.    |
+| `value`       | `Result<T, CruxErr>`    | The final output or error.                     |
+| `steps`       | `Vec<Step>`             | All steps recorded during this run.            |
+| `children`    | `Vec<Crux<Value>>`      | Sub-traces from delegations or speculation.    |
+| `started_at`  | `DateTime<Utc>`         | Wall-clock start time.                         |
+| `finished_at` | `Option<DateTime<Utc>>` | Wall-clock end time (set by `finalize()`).     |
 
 Timestamps are `DateTime<Utc>` from the `chrono` crate, not `std::time::Instant`. They serialize
-to ISO 8601 strings and are suitable for storage, comparison, and cross-process replay.
+to ISO 8601 strings and are suitable for storage, comparison, and cross-process replay. The
+trace also carries an optional `pipeline_version` naming the pipeline definition that produced
+it.
 
 Key methods:
 

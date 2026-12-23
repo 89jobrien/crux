@@ -11,14 +11,17 @@ use std::sync::{
 
 fn registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("double_item", |input: Value| async move {
-        let n = input
-            .get("args")
-            .and_then(|a| a.get("value"))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0);
-        Ok::<Value, CruxErr>(json!(n * 2))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("double_item"),
+        |input: Value| async move {
+            let n = input
+                .get("args")
+                .and_then(|a| a.get("value"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            Ok::<Value, CruxErr>(json!(n * 2))
+        },
+    );
     Arc::new(reg)
 }
 
@@ -56,14 +59,17 @@ steps:
 #[tokio::test]
 async fn for_each_break_if_stops_early() {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("is_over_two", |input: Value| async move {
-        let n = input
-            .get("args")
-            .and_then(|a| a.get("value"))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0);
-        Ok::<Value, CruxErr>(json!(n > 2))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("is_over_two"),
+        |input: Value| async move {
+            let n = input
+                .get("args")
+                .and_then(|a| a.get("value"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            Ok::<Value, CruxErr>(json!(n > 2))
+        },
+    );
     let yaml = r#"
 pipeline: break_early
 steps:
@@ -121,18 +127,21 @@ async fn parallel_for_each_bounds_concurrency_and_merges_traces_in_item_order() 
     let mut reg = HandlerRegistry::new();
     let active_handler = Arc::clone(&active);
     let peak_handler = Arc::clone(&peak);
-    reg.handler_value("delayed", move |input: Value| {
-        let active = Arc::clone(&active_handler);
-        let peak = Arc::clone(&peak_handler);
-        async move {
-            let running = active.fetch_add(1, Ordering::SeqCst) + 1;
-            peak.fetch_max(running, Ordering::SeqCst);
-            let value = input["args"]["value"].as_u64().unwrap();
-            tokio::time::sleep(std::time::Duration::from_millis((4 - value) * 15)).await;
-            active.fetch_sub(1, Ordering::SeqCst);
-            Ok::<Value, CruxErr>(json!(value))
-        }
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("delayed"),
+        move |input: Value| {
+            let active = Arc::clone(&active_handler);
+            let peak = Arc::clone(&peak_handler);
+            async move {
+                let running = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(running, Ordering::SeqCst);
+                let value = input["args"]["value"].as_u64().unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis((4 - value) * 15)).await;
+                active.fetch_sub(1, Ordering::SeqCst);
+                Ok::<Value, CruxErr>(json!(value))
+            }
+        },
+    );
 
     let pipeline = load(
         r#"

@@ -3,7 +3,8 @@
 /// File-system handlers: read, write, glob, exists.
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
-    ArgSchema, ArgType, Capability, HandlerMetadata, HandlerRegistry, RiskLevel, SideEffect,
+    ArgSchema, ArgType, Capability, ConfidenceCapability, HandlerMetadata, HandlerRegistry,
+    ObjectSchema, RiskLevel, SideEffect, ValueSchema,
 };
 use serde_json::{Value, json};
 
@@ -15,6 +16,13 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("fs::read")
             .describe("Read the contents of a file from the filesystem.")
             .args(ArgSchema::new().required("path", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("content", ValueSchema::String)
+                    .required("path", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Medium)
             .side_effects(vec![SideEffect::ReadFs])
             .capabilities(vec![Capability::ReadFs])
@@ -36,6 +44,13 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .required("path", ArgType::String)
                     .optional("content", ArgType::Any),
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("written", ValueSchema::Boolean)
+                    .required("path", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Medium)
             .side_effects(vec![SideEffect::WriteFs])
             .capabilities(vec![Capability::WriteFs])
@@ -62,6 +77,11 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("fs::glob")
             .describe("Expand a glob pattern and return matching filesystem paths.")
             .args(ArgSchema::new().required("pattern", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("paths", ValueSchema::array(ValueSchema::String)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Medium)
             .side_effects(vec![SideEffect::ReadFs])
             .capabilities(vec![Capability::ReadFs])
@@ -81,6 +101,13 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("fs::exists")
             .describe("Check whether a path exists on the filesystem.")
             .args(ArgSchema::new().required("path", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("exists", ValueSchema::Boolean)
+                    .required("path", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Medium)
             .side_effects(vec![SideEffect::ReadFs])
             .capabilities(vec![Capability::ReadFs])
@@ -91,4 +118,27 @@ pub fn register(registry: &mut HandlerRegistry) {
             Ok(json!({ "exists": exists, "path": path }))
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_fs_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

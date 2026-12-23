@@ -12,7 +12,6 @@ fn registry() -> HandlerRegistry {
 #[tokio::test]
 async fn normalize_findings_merges_sources() {
     let reg = registry();
-    let h = reg.get_handler("review::normalize_findings").unwrap();
     let input = json!({
         "clippy": {"violations": [
             {"lint": "unused", "file": "a.rs", "line": 1, "message": "unused var"}
@@ -22,7 +21,11 @@ async fn normalize_findings_merges_sources() {
         ]},
         "coverage": {"uncovered": ["c.rs:10"]}
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("review::normalize_findings", input)
+        .await
+        .outcome
+        .unwrap();
     let findings = out.value["findings"].as_array().unwrap();
     assert_eq!(findings.len(), 3);
     assert!(findings.iter().all(|f| f.get("source").is_some()));
@@ -31,7 +34,6 @@ async fn normalize_findings_merges_sources() {
 #[tokio::test]
 async fn apply_severity_tiers_findings() {
     let reg = registry();
-    let h = reg.get_handler("review::apply_severity").unwrap();
     let input = json!({
         "findings": [
             {"source": "compile", "message": "error"},
@@ -39,7 +41,11 @@ async fn apply_severity_tiers_findings() {
             {"source": "coverage", "message": "uncovered"},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("review::apply_severity", input)
+        .await
+        .outcome
+        .unwrap();
     let findings = out.value["findings"].as_array().unwrap();
     assert_eq!(findings[0]["tier"], "blocking");
     assert_eq!(findings[1]["tier"], "suggestion");
@@ -49,7 +55,6 @@ async fn apply_severity_tiers_findings() {
 #[tokio::test]
 async fn compute_score_emits_confidence() {
     let reg = registry();
-    let h = reg.get_handler("review::compute_score").unwrap();
     let input = json!({
         "findings": [
             {"tier": "blocking", "file": "a.rs"},
@@ -57,7 +62,11 @@ async fn compute_score_emits_confidence() {
             {"tier": "observation", "file": "c.rs"},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("review::compute_score", input)
+        .await
+        .outcome
+        .unwrap();
     assert!(out.confidence.is_some());
     let score = out.confidence.unwrap();
     assert!(score < 1.0);
@@ -66,21 +75,27 @@ async fn compute_score_emits_confidence() {
 #[tokio::test]
 async fn compute_score_perfect_when_no_blocking() {
     let reg = registry();
-    let h = reg.get_handler("review::compute_score").unwrap();
     let input = json!({
         "findings": [
             {"tier": "suggestion"},
             {"tier": "observation"},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("review::compute_score", input)
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.confidence.unwrap(), 1.0);
 }
 
 #[tokio::test]
 async fn compute_score_empty_findings() {
     let reg = registry();
-    let h = reg.get_handler("review::compute_score").unwrap();
-    let out = h(json!({"findings": []})).await.outcome.unwrap();
+    let out = reg
+        .execute("review::compute_score", json!({"findings": []}))
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.confidence.unwrap(), 1.0);
 }

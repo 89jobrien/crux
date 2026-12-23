@@ -126,7 +126,37 @@ sensitive data.
 The default rule planner emits pipeline templates. Generated handlers that are not built in must
 be registered through a plugin or replaced before running with `--strict`.
 
-<!-- TODO(docs): Document every `run` and `plan` option shown by their `--help` output. -->
+### `crux run` options
+
+| Option                                                   | Effect                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `[PIPELINE] [TARGET_OR_INPUT]`                           | Pipeline/Cruxfile path (`-` reads stdin; a Cruxfile is discovered) and a target or input JSON |
+| `--check`                                                | Validate the pipeline without executing it                                                    |
+| `--target <TARGET>` / `--input <FILE>`                   | Explicit Cruxfile target / pipeline input                                                     |
+| `--plugins <PATH>`                                       | Override the plugin manifest (default `~/.crux/plugins.toml`)                                 |
+| `-q, --quiet` / `--summary` / `--json` / `-v, --verbose` | Mutually exclusive output modes                                                               |
+| `-n, --dry-run`                                          | Print the execution plan without running anything                                             |
+| `--replay <TRACE>` / `--replay-mode <MODE>`              | Reuse steps from a prior trace (`strict` or `lenient` matching)                               |
+| `-S, --strict`                                           | Strict validation: reject unregistered handlers and incomplete contracts                      |
+| `--save-trace <PATH>`                                    | Override automatic trace persistence                                                          |
+| `--events-jsonl <PATH>`                                  | Write ordered runtime events as JSONL                                                         |
+| `--through <STEP>`                                       | Execute through one named top-level step (inclusive)                                          |
+| `--checkpoint <PATH>`                                    | Write a run-state checkpoint after execution                                                  |
+
+### `crux plan` options
+
+| Option                                                 | Effect                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------- |
+| `--goal <GOAL>`                                        | Natural-language goal (required)                         |
+| `-o, --output <PATH>`                                  | Write the generated pipeline to a file instead of stdout |
+| `--constraints <TEXT>`                                 | Extra constraints (LLM planner only)                     |
+| `--output-type <yaml\|json\|pretty\|dry-run\|handoff>` | Output format                                            |
+| `--plugins <PATH>`                                     | Override the plugin manifest                             |
+| `--planner <rule\|llm>`                                | Planner backend; `rule` is local and default             |
+
+Related commands: `crux resume <CHECKPOINT>` resumes a paused or failed run from a
+checkpoint, `crux version [--check]` reports build provenance, and `crux init`
+scaffolds a new project (see `crux init --help`).
 
 ## Crates
 
@@ -162,10 +192,18 @@ The `crux-dsl` facade crate provides:
 | `tracing`       | no      | Instrument with `tracing` spans    |
 | `script`        | no      | YAML pipeline parsing and types    |
 
-Build `crux-dsl-cli` with its `baml` feature to enable BAML-backed structured
-extraction and the LLM planner.
+`crux-dsl-cli` always includes the BAML handlers (`crux-baml`) for structured
+extraction and the LLM planner; there is no feature flag to enable them.
 
-<!-- TODO(docs): Add an index for repository-local skills under `.agents/skills/`. -->
+## Repository Skills
+
+Agent skills live under `.agents/skills/`:
+
+| Skill                                                     | Purpose                                                                                                        |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`planning-with-crux`](.agents/skills/planning-with-crux) | Design, author, validate, or review `.crux` pipelines and Rust agents; pick combinators, expressions, handlers |
+| [`run-crux`](.agents/skills/run-crux)                     | Build and drive the Crux CLI: list, validate, execute, plan, or run an uncredentialed smoke test               |
+| [`using-crux`](.agents/skills/using-crux)                 | Work in the Rust workspace: runtime, wire types, macros, CLI, pipeline engine, handlers, task store            |
 
 ## Pre-Commit Validation (Hooklings)
 

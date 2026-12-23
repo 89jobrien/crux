@@ -1,4 +1,6 @@
 pipeline: showcase_triage
+input_schema:
+  type: dynamic
 # Fixture-mode secret scan triage. Reads synthetic obfsck JSONL findings,
 # classifies true vs false positives, and suggests allowlist entries.
 # Demonstrates: pipe with jq transforms, ctrl::log field/compact/pretty.

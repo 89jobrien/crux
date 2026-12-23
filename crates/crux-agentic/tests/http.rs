@@ -58,16 +58,19 @@ fn http_handler_declares_network_capability_metadata() {
 #[tokio::test]
 async fn http_handler_enforces_allowed_hosts() {
     let registry = registry();
-    let handler = registry.get_handler(http::HTTP_REQUEST).unwrap();
-    let outcome = handler(json!({
-        "args": {
-            "method": "GET",
-            "url": "https://example.com/data",
-            "network_policy": {"allowed_hosts": ["api.example.com"]}
-        }
-    }))
-    .await
-    .outcome;
+    let outcome = registry
+        .execute(
+            http::HTTP_REQUEST,
+            json!({
+                "args": {
+                    "method": "GET",
+                    "url": "https://example.com/data",
+                    "network_policy": {"allowed_hosts": ["api.example.com"]}
+                }
+            }),
+        )
+        .await
+        .outcome;
 
     let error = outcome.unwrap_err().to_string();
     assert!(error.contains("not allowed"), "unexpected error: {error}");
@@ -77,21 +80,24 @@ async fn http_handler_enforces_allowed_hosts() {
 async fn http_handler_sends_typed_request_and_returns_bounded_response() {
     let (url, request_rx) = mock_server("201 Created", "hello").await;
     let registry = registry();
-    let handler = registry.get_handler(http::HTTP_REQUEST).unwrap();
-    let output = handler(json!({
-        "args": {
-            "method": "POST",
-            "url": url,
-            "headers": {"x-crux-test": "typed"},
-            "body": {"message": "safe"},
-            "max_response_bytes": 32,
-            "timeout_ms": 1000,
-            "network_policy": local_policy()
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let output = registry
+        .execute(
+            http::HTTP_REQUEST,
+            json!({
+                "args": {
+                    "method": "POST",
+                    "url": url,
+                    "headers": {"x-crux-test": "typed"},
+                    "body": {"message": "safe"},
+                    "max_response_bytes": 32,
+                    "timeout_ms": 1000,
+                    "network_policy": local_policy()
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
 
     assert_eq!(output["status"], 201);
     assert_eq!(output["body"], "hello");
@@ -105,18 +111,21 @@ async fn http_handler_sends_typed_request_and_returns_bounded_response() {
 async fn http_handler_rejects_responses_over_limit() {
     let (url, _request_rx) = mock_server("200 OK", "response-too-large").await;
     let registry = registry();
-    let handler = registry.get_handler(http::HTTP_REQUEST).unwrap();
-    let outcome = handler(json!({
-        "args": {
-            "method": "GET",
-            "url": url,
-            "max_response_bytes": 4,
-            "timeout_ms": 1000,
-            "network_policy": local_policy()
-        }
-    }))
-    .await
-    .outcome;
+    let outcome = registry
+        .execute(
+            http::HTTP_REQUEST,
+            json!({
+                "args": {
+                    "method": "GET",
+                    "url": url,
+                    "max_response_bytes": 4,
+                    "timeout_ms": 1000,
+                    "network_policy": local_policy()
+                }
+            }),
+        )
+        .await
+        .outcome;
 
     let error = outcome.unwrap_err().to_string();
     assert!(
