@@ -22,7 +22,6 @@ bollard = { version = "0.20", optional = true }
 chrono = { workspace = true }
 crux-baml = { workspace = true, optional = true } #unified
 crux-model = { workspace = true } #unified
-crux-plugin = { workspace = true } #unified
 crux-runtime = { workspace = true } #unified
 crux-task = { workspace = true }
 crux-types = { workspace = true }
@@ -41,6 +40,7 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 baml = "0.221.0"
+crux-plugin = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
