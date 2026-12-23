@@ -130,26 +130,40 @@ crux.to_snapshot() -> Result<Crux<serde_json::Value>, serde_json::Error>;
 
 ```rust
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Step {
+pub struct Step<T = serde_json::Value> {
+    pub stable_id: Option<String>,        // replay identity, independent of position
     pub name: String,
     pub kind: StepKind,
     pub status: StepStatus,
+    pub origin: StepOrigin,              // live execution or restored from replay
     pub confidence: f32,
     pub started_at: DateTime<Utc>,
     pub duration_ms: u64,
     pub input_hash: u64,
     pub content_hash: Option<u64>,
-    pub output: Option<serde_json::Value>,
+    pub output: Option<T>,
     pub error: Option<String>,
-    pub attempt: u32,
-    pub events: Vec<serde_json::Value>,  // streaming step intermediates
+    pub cited_reason: Option<CitedReason>,
+    pub attempt: u32,                    // 1 on the first live attempt, 0 when replayed
+    pub events: Vec<serde_json::Value>,   // streaming step intermediates
+    #[serde(skip)]
+    pub event_subscribers: Arc<Mutex<Vec<mpsc::Sender<serde_json::Value>>>>,
+    pub metadata: HashMap<String, serde_json::Value>,  // arbitrary per-step metadata
+    pub findings: Vec<CitedFinding>,                    // structured diagnostics
 }
 
 pub enum StepKind { Plain, Delegation, Branch, Speculation }
 pub enum StepStatus { Ok, Err, Rejected, Skipped }
-```
+pub enum StepOrigin { Live, Replayed }
 
-<!-- TODO(docs): Add the current `metadata` and `findings` fields to this API sketch. -->
+pub struct CitedFinding { pub message: String, pub source: Option<String> }
+pub struct CitedReason  { pub reason: String, pub source: SourceCitation }
+pub struct SourceCitation {
+    pub file: String,
+    pub symbol: Option<String>,
+    pub line: Option<u32>,
+}
+```
 
 ## `CruxErr`
 
@@ -354,15 +368,26 @@ files may contain raw handler inputs and outputs and should be treated as sensit
 
 ```rust
 use crux::prelude::*;
-// brings in: Agent, Context, CruxCtx, Crux, CruxErr, CruxId,
-//            Step, StepKind, StepStatus, Budget, Recovery,
-//            TaskRegistry, Task, TaskStatus, TaskId,
-//            BoxFut, ConfidenceRange, ConfidenceRoute, JoinArm, PipeStage,
-//            ReplayMode, hash_content,
-//            ApprovalGate, ApprovalDecision, ApprovalRequest, RiskLevel,
-//            SafetyPolicy, SafetyViolation,
-//            EvolutionOutcome, HarnessDiff, HarnessProfile, ResourceHints,
-//            ExecutionContext, Priority, StepState, Urgency (from slashcrux)
+// brings in:
+//   runtime:    Agent, Context, CruxCtx, Recovery, RecoveryChain
+//   values:     Crux, CruxErr, CruxId, Step, StepKind, StepOrigin, StepStatus
+//   budgets:    Budget, BudgetUsage, BudgetLedger, HandlerUsage, UsdAmount
+//   registry:   TaskRegistry, Task, TaskQuery, TaskStatus, TaskId
+//   compose:    BoxFut, ConfidenceRange, ConfidenceRoute, JoinArm, PipeStage,
+//               PipeFailurePolicy, ReplayMode, hash_content
+//   approval:   ApprovalGate, ApprovalDecision, ApprovalRequest, RiskLevel
+//   safety:     SafetyPolicy, SafetyViolation, SandboxProfile, SandboxRequest
+//   secrets:    SecretRedactor, SecretRef, SecretResolver, SecretValue
+//   governance: GovernancePolicy, PolicyAction, PolicyDecision, compose_policies
+//   trust:      TrustRegistry, TrustScore
+//   audit:      AuditEntry, AuditSink, InMemoryAudit
+//   planner:    Planner, PlanResult, DenyAllPlanner, PassthroughPlanner,
+//               SimulatePlanner, Action, StepIntent, ExecutionPhase
+//   events:     EventPipeline, EventReceiver, EventSender, EventLog,
+//               Emission, EventSink, RuntimeEvent, trace_to_jsonl
+//   evolution:  EvolutionOutcome, HarnessProfile, HarnessDiff, ResourceHints
+//   slashcrux:  ExecutionContext, Priority, StepState, Urgency
+//
+// CitedFinding, CitedReason, and SourceCitation are not re-exported by the
+// prelude; import them from crux::types::step.
 ```
-
-<!-- TODO(docs): Add planner, audit, governance, trust, usage, and cited-finding exports. -->

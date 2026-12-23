@@ -41,9 +41,32 @@ fn main() {
                         serde_json::from_str(&raw).expect("ECHO_OUTPUT_SCHEMA must be JSON");
                     decl["output_schema"] = schema;
                 }
+                // Optional input contract and confidence capability, so
+                // strict-mode contract completion can be exercised.
+                if let Ok(raw) = std::env::var("ECHO_INPUT_SCHEMA") {
+                    let schema: serde_json::Value =
+                        serde_json::from_str(&raw).expect("ECHO_INPUT_SCHEMA must be JSON");
+                    decl["input_schema"] = schema;
+                }
+                if let Ok(raw) = std::env::var("ECHO_CONFIDENCE") {
+                    decl["confidence"] = serde_json::Value::String(raw);
+                }
+                let mut data = serde_json::json!({ "handlers": [decl] });
+                // `ECHO_PROTOCOL_VERSION` (e.g. "0.9") simulates a plugin
+                // speaking a different protocol; absent, the response omits
+                // the field like a protocol 1.0 plugin.
+                if let Ok(raw) = std::env::var("ECHO_PROTOCOL_VERSION") {
+                    let parts: Vec<u16> = raw
+                        .split('.')
+                        .filter_map(|part| part.parse().ok())
+                        .collect();
+                    if let [major, minor] = parts.as_slice() {
+                        data["version"] = serde_json::json!({ "major": major, "minor": minor });
+                    }
+                }
                 serde_json::json!({
                     "status": "Declare",
-                    "data": { "handlers": [decl] }
+                    "data": data
                 })
             }
             "Invoke" => {
@@ -65,6 +88,37 @@ fn main() {
                 }
                 if let Some(delay) = delay {
                     std::thread::sleep(delay);
+                }
+                // `ECHO_CONNECT_ADDR` makes the plugin attempt a TCP
+                // connection instead of echoing, so sandbox network policy
+                // can be observed as `connected: true/false`.
+                if let Ok(addr) = std::env::var("ECHO_CONNECT_ADDR") {
+                    let connected = std::net::TcpStream::connect(&addr).is_ok();
+                    let resp = serde_json::json!({
+                        "status": "InvokeOk",
+                        "data": { "output": { "connected": connected } }
+                    });
+                    serde_json::to_writer(&mut out, &resp).unwrap();
+                    writeln!(out).unwrap();
+                    out.flush().unwrap();
+                    continue;
+                }
+                // `ECHO_WRITE_PROBE` reports whether writes to two paths
+                // succeed, so filesystem sandbox policy can be observed.
+                if std::env::var("ECHO_WRITE_PROBE").is_ok() {
+                    let allowed_path = std::env::var("ECHO_WRITE_ALLOWED").unwrap_or_default();
+                    let denied_path = std::env::var("ECHO_WRITE_DENIED").unwrap_or_default();
+                    let resp = serde_json::json!({
+                        "status": "InvokeOk",
+                        "data": { "output": {
+                            "allowed": std::fs::write(&allowed_path, b"x").is_ok(),
+                            "denied": std::fs::write(&denied_path, b"x").is_ok(),
+                        }}
+                    });
+                    serde_json::to_writer(&mut out, &resp).unwrap();
+                    writeln!(out).unwrap();
+                    out.flush().unwrap();
+                    continue;
                 }
                 let input = req
                     .get("params")

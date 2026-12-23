@@ -1,7 +1,5 @@
 //! `crux schema` — export the `.crux` JSON Schema and editor config snippets.
 
-use std::path::Path;
-
 /// Default location, relative to a project root, for the exported schema.
 pub const DEFAULT_SCHEMA_REL_PATH: &str = ".vscode/crux-schema.json";
 
@@ -93,16 +91,20 @@ fn render_editor_snippet(editor: SchemaEditor) -> String {
     }
 }
 
-/// Writes the schema and editor settings into a scaffolded project root.
-pub fn scaffold_editor_config(root: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(root.join(".vscode"))?;
-    let schema = pipeline_schema_json()
-        .map_err(|error| std::io::Error::other(format!("failed to render schema: {error}")))?;
-    std::fs::write(root.join(DEFAULT_SCHEMA_REL_PATH), schema)?;
-    std::fs::write(
-        root.join(".vscode/settings.json"),
-        editor_settings_snippet(&format!("./{DEFAULT_SCHEMA_REL_PATH}")),
-    )
+/// The schema and editor settings files for a scaffolded project root.
+///
+/// Returned as `(relative path, contents)` pairs so callers can apply their own
+/// merge policy instead of writing directly.
+pub fn editor_config_files() -> Result<Vec<(&'static str, String)>, String> {
+    let schema =
+        pipeline_schema_json().map_err(|error| format!("failed to render schema: {error}"))?;
+    Ok(vec![
+        (DEFAULT_SCHEMA_REL_PATH, schema),
+        (
+            ".vscode/settings.json",
+            editor_settings_snippet(&format!("./{DEFAULT_SCHEMA_REL_PATH}")),
+        ),
+    ])
 }
 
 #[cfg(test)]
@@ -140,20 +142,18 @@ mod tests {
     }
 
     #[test]
-    fn scaffold_writes_schema_and_settings() {
-        let root = tempfile::tempdir().expect("tempdir");
-        scaffold_editor_config(root.path()).expect("scaffold succeeds");
+    fn editor_config_files_include_schema_and_settings() {
+        let files = editor_config_files().expect("editor config renders");
+        assert_eq!(files.len(), 2);
 
-        let schema_path = root.path().join(DEFAULT_SCHEMA_REL_PATH);
-        let schema: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&schema_path).expect("read"))
-                .expect("JSON");
+        let (schema_path, schema_json) = &files[0];
+        assert_eq!(*schema_path, DEFAULT_SCHEMA_REL_PATH);
+        let schema: serde_json::Value = serde_json::from_str(schema_json).expect("JSON");
         assert_eq!(schema["title"], "PipelineDef");
 
-        let settings: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(root.path().join(".vscode/settings.json")).expect("read"),
-        )
-        .expect("JSON");
+        let (settings_path, settings_json) = &files[1];
+        assert_eq!(*settings_path, ".vscode/settings.json");
+        let settings: serde_json::Value = serde_json::from_str(settings_json).expect("JSON");
         assert!(settings["yaml.schemas"].is_object());
     }
 }

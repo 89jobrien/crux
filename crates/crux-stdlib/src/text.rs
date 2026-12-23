@@ -1,6 +1,8 @@
 //! Deterministic parsers for search, JSONL, frontmatter, diffs, and branches.
 
-use crux_script::{HandlerMetadata, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, RiskLevel, ValueSchema,
+};
 use serde_json::{Value, json};
 
 /// Registers structured text-parsing handlers.
@@ -8,6 +10,20 @@ pub fn register(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new("text::parse_vimgrep")
             .describe("Parse rg --vimgrep output into structured match records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "matches",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("file", ValueSchema::String)
+                            .required("line", ValueSchema::Integer)
+                            .required("col", ValueSchema::Integer)
+                            .required("text", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -25,6 +41,11 @@ pub fn register(registry: &mut HandlerRegistry) {
             .describe(
                 "Parse newline-delimited JSON into an array of values, skipping invalid lines.",
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("items", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -40,6 +61,13 @@ pub fn register(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new("text::parse_frontmatter")
             .describe("Parse YAML frontmatter fenced by --- lines, returning frontmatter and body.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("frontmatter", ValueSchema::Dynamic)
+                    .required("body", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -56,6 +84,26 @@ pub fn register(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new("text::parse_diff")
             .describe("Parse unified diff output into structured file and hunk records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "files",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("file", ValueSchema::String)
+                            .required(
+                                "hunks",
+                                ValueSchema::array(ValueSchema::object(
+                                    ObjectSchema::new()
+                                        .required("old_start", ValueSchema::Integer)
+                                        .required("new_start", ValueSchema::Integer)
+                                        .required("lines", ValueSchema::array(ValueSchema::String)),
+                                )),
+                            ),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -73,6 +121,18 @@ pub fn register(registry: &mut HandlerRegistry) {
             .describe(
                 "Parse git branch output into a list of branch names with current-branch flag.",
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "branches",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("name", ValueSchema::String)
+                            .required("current", ValueSchema::Boolean),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -296,6 +356,24 @@ pub fn parse_branch_list(input: &str) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_text_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 
     #[test]
     fn parse_vimgrep_basic() {

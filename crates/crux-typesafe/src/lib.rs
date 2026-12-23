@@ -52,7 +52,7 @@
 //! use std::sync::Arc;
 //!
 //! use crux_runtime::prelude::CruxErr;
-//! use crux_script::{HandlerRegistry, Runner, load};
+//! use crux_script::{HandlerMetadata, HandlerRegistry, Runner, load};
 //! use crux_typesafe::wire::{Answer, ScoreAnswer, SystemOneResponse};
 //! use crux_typesafe::{CannedJudgmentClient, JudgmentClient};
 //! use serde_json::{Value, json};
@@ -117,7 +117,7 @@
 //! // One handler per routing band, standing in for whatever the pipeline would
 //! // really do in each.
 //! for (name, out) in [("low", "low_out"), ("mid", "mid_out"), ("high", "high_out")] {
-//!     registry.handler_value(name, move |_input: Value| async move {
+//!     registry.handler_value_with_metadata(HandlerMetadata::dynamic(name), move |_input: Value| async move {
 //!         Ok::<Value, CruxErr>(json!(out))
 //!     });
 //! }

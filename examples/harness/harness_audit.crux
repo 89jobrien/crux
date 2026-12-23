@@ -1,4 +1,6 @@
 pipeline: harness_audit
+input_schema:
+  type: dynamic
 # Audit trail for harness profile changes. Collects diff history,
 # validates each change had proper approval, and flags anomalies.
 budget: { calls: 8 }
@@ -24,10 +26,10 @@ steps:
     # Cross-reference each applied diff with its approval record
 
   - step: flag_anomalies
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      input: "{{ steps.match_approvals.output }}"
-      function: FlagAnomalies
+      subject: "HarnessDiff audit trail"
+      evidence: "{{ steps.match_approvals.output }}"
     # Detect: unapproved changes, policy bypasses, repeated rollbacks
 
   - route_on_confidence: report

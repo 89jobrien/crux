@@ -55,7 +55,7 @@ fn register_all_installs_expected_handlers() {
     ];
 
     for name in &expected {
-        assert!(reg.get_handler(name).is_some(), "missing handler: {name}");
+        assert!(reg.get_metadata(name).is_some(), "missing handler: {name}");
     }
 }
 
@@ -80,7 +80,7 @@ fn register_all_installs_baml_handlers() {
 
     for name in &baml_expected {
         assert!(
-            reg.get_handler(name).is_some(),
+            reg.get_metadata(name).is_some(),
             "missing BAML handler: {name}"
         );
     }

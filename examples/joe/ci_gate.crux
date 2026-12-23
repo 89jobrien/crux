@@ -1,4 +1,6 @@
 pipeline: ci_gate
+input_schema:
+  type: dynamic
 # CI failure classifier. Runs deny check, classifies severity, and scores
 # fixability to decide whether to auto-fix or escalate.
 budget: { calls: 10 }

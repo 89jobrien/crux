@@ -60,7 +60,7 @@ pub async fn register_plugins(
 ///
 /// An undeclared result shape becomes an explicit `Dynamic` schema, which is
 /// the same contract the compiler would have inferred from absent metadata.
-/// A declared one is checked for recursive validity first: the schema arrives
+/// Declared schemas are checked for recursive validity first: they arrive
 /// over the wire from a subprocess, and a malformed one has to fail at load
 /// time rather than midway through a run.
 fn metadata_for(decl: &HandlerDecl) -> Result<HandlerMetadata, PluginError> {
@@ -72,7 +72,22 @@ fn metadata_for(decl: &HandlerDecl) -> Result<HandlerMetadata, PluginError> {
             source,
         })?;
 
-    Ok(HandlerMetadata::new(&decl.name)
+    let mut metadata = HandlerMetadata::new(&decl.name)
         .describe(&decl.description)
-        .output_schema(output_schema))
+        .output_schema(output_schema);
+
+    if let Some(input_schema) = &decl.input_schema {
+        input_schema
+            .validate_definition()
+            .map_err(|source| PluginError::InvalidSchema {
+                handler: decl.name.clone(),
+                source,
+            })?;
+        metadata = metadata.input_schema(input_schema.clone());
+    }
+    if let Some(confidence) = decl.confidence {
+        metadata = metadata.confidence(confidence);
+    }
+
+    Ok(metadata)
 }

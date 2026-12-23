@@ -1,0 +1,10 @@
+use {{crate_ident}}::hello;
+
+#[tokio::main]
+async fn main() {
+    let trace = hello("world".to_string()).await;
+    match trace.value() {
+        Ok(message) => println!("{message}"),
+        Err(error) => eprintln!("agent failed: {error}"),
+    }
+}

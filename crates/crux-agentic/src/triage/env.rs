@@ -1,7 +1,10 @@
 //! Handlers for environment probe parsing, severity classification, remediation,
 //! failure correlation, and hook overhead measurement.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::handlers;
@@ -27,13 +30,24 @@ pub(super) fn register(registry: &mut HandlerRegistry) {
 }
 
 fn register_parse_env_probe(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_PARSE_ENV_PROBE)
-            .describe("Parse 1Password, direnv, and dotenvx probe outputs into a findings list.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler_value(handlers::TRIAGE_PARSE_ENV_PROBE, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_PARSE_ENV_PROBE)
+        .describe("Parse 1Password, direnv, and dotenvx probe outputs into a findings list.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required(
+                "findings",
+                ValueSchema::array(ValueSchema::object(
+                    ObjectSchema::new()
+                        .required("component", ValueSchema::String)
+                        .required("status", ValueSchema::String)
+                        .optional("detail", ValueSchema::String),
+                )),
+            ),
+        ))
+        .confidence(ConfidenceCapability::Never)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_value_with_metadata(metadata, |input: Value| async move {
         let mut findings = Vec::new();
 
         let op_output = input
@@ -77,13 +91,20 @@ fn register_parse_env_probe(registry: &mut HandlerRegistry) {
 }
 
 fn register_classify_severity(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_CLASSIFY_SEVERITY)
-            .describe("Classify secret-chain health and emit a confidence score.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(handlers::TRIAGE_CLASSIFY_SEVERITY, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_CLASSIFY_SEVERITY)
+        .describe("Classify secret-chain health and emit a confidence score.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("findings", ValueSchema::array(ValueSchema::Dynamic))
+                .required("broken", ValueSchema::Integer)
+                .required("unloaded", ValueSchema::Integer)
+                .required("missing", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
         let findings = input
             .get("findings")
             .and_then(|f| f.as_array())
@@ -122,6 +143,18 @@ fn register_suggest_remediation(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_SUGGEST_REMEDIATION)
             .describe("Suggest fix commands for broken 1Password, direnv, or dotenvx components.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "fixes",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("component", ValueSchema::String)
+                            .required("fix", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -158,6 +191,20 @@ fn register_correlate_failures(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_CORRELATE_FAILURES)
             .describe("Correlate hook names against recent failure text to identify culprits.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required(
+                        "correlated_failures",
+                        ValueSchema::array(ValueSchema::object(
+                            ObjectSchema::new()
+                                .required("hook", ValueSchema::String)
+                                .required("has_failures", ValueSchema::Boolean),
+                        )),
+                    )
+                    .required("total_hooks", ValueSchema::Integer),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -189,49 +236,50 @@ fn register_correlate_failures(registry: &mut HandlerRegistry) {
 }
 
 fn register_measure_overhead(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_MEASURE_OVERHEAD)
-            .describe(
-                "Compute p50/p95 latency from hook duration samples and emit a confidence score.",
-            )
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(
-        handlers::TRIAGE_MEASURE_OVERHEAD,
-        |input: Value| async move {
-            let items = input
-                .get("items")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_MEASURE_OVERHEAD)
+        .describe("Compute p50/p95 latency from hook duration samples and emit a confidence score.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("p50_ms", ValueSchema::Number)
+                .required("p95_ms", ValueSchema::Number)
+                .required("sample_count", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
+        let items = input
+            .get("items")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
 
-            let durations: Vec<f64> = items
-                .iter()
-                .filter_map(|item| {
-                    item.get("duration_ms")
-                        .or_else(|| item.get("elapsed_ms"))
-                        .and_then(|v| v.as_f64())
-                })
-                .collect();
+        let durations: Vec<f64> = items
+            .iter()
+            .filter_map(|item| {
+                item.get("duration_ms")
+                    .or_else(|| item.get("elapsed_ms"))
+                    .and_then(|v| v.as_f64())
+            })
+            .collect();
 
-            let (p50, p95) = if durations.is_empty() {
-                (0.0, 0.0)
-            } else {
-                let mut sorted = durations.clone();
-                sorted.sort_by(|a, b| a.total_cmp(b));
-                let p50 = sorted[sorted.len() / 2];
-                let p95 = sorted[(sorted.len() * HOOK_OVERHEAD_PERCENTILE) / 100];
-                (p50, p95)
-            };
+        let (p50, p95) = if durations.is_empty() {
+            (0.0, 0.0)
+        } else {
+            let mut sorted = durations.clone();
+            sorted.sort_by(|a, b| a.total_cmp(b));
+            let p50 = sorted[sorted.len() / 2];
+            let p95 = sorted[(sorted.len() * HOOK_OVERHEAD_PERCENTILE) / 100];
+            (p50, p95)
+        };
 
-            // confidence: 1.0 if p95 < 500ms, degrades linearly to 0.0 at MAX_HOOK_OVERHEAD_MS
-            let confidence = (1.0 - (p95 / MAX_HOOK_OVERHEAD_MS).min(1.0)) as f32;
+        // confidence: 1.0 if p95 < 500ms, degrades linearly to 0.0 at MAX_HOOK_OVERHEAD_MS
+        let confidence = (1.0 - (p95 / MAX_HOOK_OVERHEAD_MS).min(1.0)) as f32;
 
-            Ok(HandlerOutput::with_confidence(
-                json!({"p50_ms": p50, "p95_ms": p95, "sample_count": durations.len()}),
-                confidence,
-            ))
-        },
-    );
+        Ok(HandlerOutput::with_confidence(
+            json!({"p50_ms": p50, "p95_ms": p95, "sample_count": durations.len()}),
+            confidence,
+        ))
+    });
 }

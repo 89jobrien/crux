@@ -1,10 +1,9 @@
 # Budgets and errors
 
-<!-- TODO(docs): Explain that top-level budgets are optional and document `steps` and `usd`. -->
-
 ## Budgets
 
-Every pipeline declares a budget at the top level:
+A pipeline may declare a budget at the top level. The `budget` block is
+optional; omit it and the pipeline runs with no effective limit.
 
 ```yaml
 budget: { calls: 10 }
@@ -12,12 +11,13 @@ budget: { calls: 10 }
 
 Available budget fields:
 
-| Field | Unit | Example |
-|-------|------|---------|
-| `calls` | Number of steps | `{ calls: 20 }` |
-| `tokens` | LLM tokens | `{ tokens: 8000 }` |
-| `duration_ms` | Wall-clock milliseconds | `{ duration_ms: 30000 }` |
-| `cost_cents` | Cost in cents | `{ cost_cents: 500 }` |
+| Field         | Unit                                              | Example                  |
+| ------------- | ------------------------------------------------- | ------------------------ |
+| `steps`       | Number of steps (`calls` is accepted as an alias) | `{ steps: 20 }`          |
+| `tokens`      | LLM tokens                                        | `{ tokens: 8000 }`       |
+| `duration_ms` | Wall-clock milliseconds                           | `{ duration_ms: 30000 }` |
+| `usd`         | US dollars, decimal                               | `{ usd: 1.25 }`          |
+| `cost_cents`  | Cost in cents (ignored when `usd` is set)         | `{ cost_cents: 500 }`    |
 
 Combine them:
 

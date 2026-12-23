@@ -1,4 +1,6 @@
 pipeline: extract_entities
+input_schema:
+  type: dynamic
 # Extract named entities from text via BAML and emit structured JSON output.
 #
 # Pipeline input (pass as input.json to crux-run):

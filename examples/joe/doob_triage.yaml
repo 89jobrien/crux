@@ -1,4 +1,6 @@
 pipeline: doob_triage
+input_schema:
+  type: dynamic
 # Process the pending doob backlog: score, deduplicate, and cluster by repo,
 # then run per-repo prioritization so each repo gets independent reasoning
 # without bleeding token spend.
@@ -35,10 +37,10 @@ steps:
   # Classify prioritization into a confidence score.
   # Reads per_repo_prioritize output and produces a confidence metric for routing.
   - step: classify_priority
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      input: "{{ steps.per_repo_prioritize.output }}"
-      function: Classify
+      subject: "Todo prioritization"
+      evidence: "{{ steps.per_repo_prioritize.output }}"
 
   - route_on_confidence: schedule
     value: "{{ steps.classify_priority.confidence }}"

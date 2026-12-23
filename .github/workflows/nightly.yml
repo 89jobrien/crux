@@ -57,14 +57,12 @@ jobs:
           components: rustfmt, clippy
       - name: install protoc
         run: sudo apt-get install -y protobuf-compiler
+      - uses: jdx/mise-action@v2
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@nextest
-      - name: stub generated modules for fmt
-        run: |
-          for crate in crux-agentic crux-baml; do
-            mkdir -p "crates/$crate/src/baml_client"
-            printf "\n" > "crates/$crate/src/baml_client/mod.rs"
-          done
+      - name: Generate BAML client
+        working-directory: crates/crux-baml
+        run: mise exec -- baml-cli generate
       - name: cargo fmt
         run: cargo fmt --all -- --check
       - name: cargo clippy

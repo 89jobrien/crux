@@ -18,8 +18,11 @@ async fn read_returns_file_content() {
     std::fs::write(&path, "hello world").unwrap();
 
     let reg = registry();
-    let handler = reg.get_handler("fs::read").unwrap();
-    let result = handler(json!({"args": {"path": path.to_str().unwrap()}}))
+    let result = reg
+        .execute(
+            "fs::read",
+            json!({"args": {"path": path.to_str().unwrap()}}),
+        )
         .await
         .outcome
         .unwrap()
@@ -30,8 +33,11 @@ async fn read_returns_file_content() {
 #[tokio::test]
 async fn read_nonexistent_file_errors() {
     let reg = registry();
-    let handler = reg.get_handler("fs::read").unwrap();
-    let result = handler(json!({"args": {"path": "/nonexistent/path.txt"}}))
+    let result = reg
+        .execute(
+            "fs::read",
+            json!({"args": {"path": "/nonexistent/path.txt"}}),
+        )
         .await
         .outcome;
     assert!(result.is_err());
@@ -43,14 +49,17 @@ async fn write_creates_file() {
     let path = dir.path().join("out.txt");
 
     let reg = registry();
-    let handler = reg.get_handler("fs::write").unwrap();
-    let result = handler(json!({
-        "args": {"path": path.to_str().unwrap(), "content": "written!"}
-    }))
-    .await
-    .outcome
-    .unwrap()
-    .value;
+    let result = reg
+        .execute(
+            "fs::write",
+            json!({
+                "args": {"path": path.to_str().unwrap(), "content": "written!"}
+            }),
+        )
+        .await
+        .outcome
+        .unwrap()
+        .value;
     assert_eq!(result["written"], true);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "written!");
 }
@@ -64,8 +73,8 @@ async fn glob_finds_files() {
 
     let pattern = format!("{}/*.rs", dir.path().display());
     let reg = registry();
-    let handler = reg.get_handler("fs::glob").unwrap();
-    let result = handler(json!({"args": {"pattern": pattern}}))
+    let result = reg
+        .execute("fs::glob", json!({"args": {"pattern": pattern}}))
         .await
         .outcome
         .unwrap()
@@ -81,8 +90,11 @@ async fn exists_true_for_present_file() {
     std::fs::write(&path, "").unwrap();
 
     let reg = registry();
-    let handler = reg.get_handler("fs::exists").unwrap();
-    let result = handler(json!({"args": {"path": path.to_str().unwrap()}}))
+    let result = reg
+        .execute(
+            "fs::exists",
+            json!({"args": {"path": path.to_str().unwrap()}}),
+        )
         .await
         .outcome
         .unwrap()
@@ -93,8 +105,8 @@ async fn exists_true_for_present_file() {
 #[tokio::test]
 async fn exists_false_for_missing_file() {
     let reg = registry();
-    let handler = reg.get_handler("fs::exists").unwrap();
-    let result = handler(json!({"args": {"path": "/no/such/file.txt"}}))
+    let result = reg
+        .execute("fs::exists", json!({"args": {"path": "/no/such/file.txt"}}))
         .await
         .outcome
         .unwrap()

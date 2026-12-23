@@ -1,4 +1,6 @@
 pipeline: workspace_ci
+input_schema:
+  type: dynamic
 # Universal Rust workspace CI gate. Mirrors `just ci` across all projects:
 # fmt-check -> cargo-check -> build -> clippy -> nextest -> cargo-deny.
 # Parallel where possible, sequential where order matters.

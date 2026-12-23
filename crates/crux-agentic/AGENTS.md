@@ -30,7 +30,8 @@ pipelines, this is where it goes.
 ### BAML Handlers
 
 BAML-backed handlers (structured LLM output) live in `crux-baml`, not
-here, and `register_all` installs them unconditionally.
+here, and `register_all` installs them when the `llm` feature is enabled
+(on by default; disable with `default-features = false`).
 
 ### Adapters
 

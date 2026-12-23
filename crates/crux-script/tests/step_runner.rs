@@ -104,7 +104,10 @@ fn registry_returns_runner_metadata() {
 #[tokio::test]
 async fn closure_runner_preserves_legacy_envelope() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("test::echo", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("test::echo"),
+        |input| async move { Ok(input) },
+    );
     let runner = registry.runner("test::echo").unwrap();
 
     let object = runner
@@ -126,6 +129,8 @@ async fn closure_runner_preserves_legacy_envelope() {
     assert_eq!(scalar.value, json!({"input": 7, "args": {"limit": 3}}));
     assert_eq!(runner.metadata().name, "test::echo");
 
-    let compatible = registry.get_handler("test::echo").unwrap()(json!("legacy")).await;
-    assert_eq!(compatible.unwrap().value, json!("legacy"));
+    // With no declarative arguments a scalar upstream value passes through
+    // untouched, exactly as the legacy executor delivered it.
+    let executed = registry.execute("test::echo", json!("legacy")).await;
+    assert_eq!(executed.unwrap().value, json!("legacy"));
 }

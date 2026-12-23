@@ -1,4 +1,6 @@
 pipeline: dep_audit
+input_schema:
+  type: dynamic
 # Dependency health audit across a Rust workspace. Checks for outdated deps,
 # security advisories, license violations, and duplicate transitive deps.
 # Produces a prioritized remediation plan.

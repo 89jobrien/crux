@@ -30,9 +30,10 @@
 //!
 //! [`Complete`]: crate::baml_client::async_client::B::Complete
 
+use crate::baml_client::ClientRegistry;
 use crate::baml_client::async_client::B;
 use crate::confidence::CallEvidence;
-use baml::{ClientRegistry, Collector};
+use baml::Collector;
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
     ArgSchema, ArgType, ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry,

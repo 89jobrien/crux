@@ -135,4 +135,24 @@ mod tests {
              `crux handlers --output docs/handler-catalog.md`"
         );
     }
+
+    #[test]
+    fn every_builtin_handler_declares_a_complete_contract() {
+        let runtime = tokio::runtime::Runtime::new().expect("Tokio runtime");
+        let registry = runtime.block_on(super::super::registry::build_base_registry(Some(
+            "/nonexistent/crux-test-plugins.toml",
+        )));
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a complete contract (input, output, confidence): {incomplete:?}"
+        );
+    }
 }

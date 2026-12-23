@@ -11,13 +11,16 @@ fn registry_with_counter() -> (Arc<HandlerRegistry>, Arc<AtomicU32>) {
     let counter = Arc::new(AtomicU32::new(0));
     let c = counter.clone();
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("check_ready", move |_v: Value| {
-        let c = c.clone();
-        async move {
-            let n = c.fetch_add(1, Ordering::SeqCst) + 1;
-            Ok::<Value, CruxErr>(json!({ "attempt": n, "ready": n >= 3 }))
-        }
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("check_ready"),
+        move |_v: Value| {
+            let c = c.clone();
+            async move {
+                let n = c.fetch_add(1, Ordering::SeqCst) + 1;
+                Ok::<Value, CruxErr>(json!({ "attempt": n, "ready": n >= 3 }))
+            }
+        },
+    );
     (Arc::new(reg), counter)
 }
 
@@ -48,9 +51,10 @@ steps:
 #[tokio::test]
 async fn poll_stops_at_max_attempts_even_if_never_ready() {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("never_ready", |_v: Value| async {
-        Ok::<Value, CruxErr>(json!({ "ready": false }))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("never_ready"),
+        |_v: Value| async { Ok::<Value, CruxErr>(json!({ "ready": false })) },
+    );
     let yaml = r#"
 pipeline: poll_capped
 steps:

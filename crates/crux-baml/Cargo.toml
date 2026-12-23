@@ -8,9 +8,9 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+include = ["src/**/*", "baml_src/**/*"]
 
 [dependencies]
 baml = "0.221.0"

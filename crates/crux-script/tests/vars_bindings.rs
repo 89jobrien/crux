@@ -8,15 +8,18 @@ use std::sync::Arc;
 
 fn registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("echo_args_name", |input: Value| async move {
-        let name = input
-            .get("args")
-            .and_then(|a| a.get("name"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        Ok::<Value, CruxErr>(Value::String(name))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("echo_args_name"),
+        |input: Value| async move {
+            let name = input
+                .get("args")
+                .and_then(|a| a.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Ok::<Value, CruxErr>(Value::String(name))
+        },
+    );
     Arc::new(reg)
 }
 

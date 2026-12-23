@@ -1,4 +1,6 @@
 pipeline: invoke_confidence
+input_schema:
+  type: dynamic
 # Every LLM step can feed `route_on_confidence` directly — no separate scoring
 # step required. This is a free-text `llm::invoke` (no `schema`); the score is
 # the model's self-report, adjusted by how many attempts BAML needed to reach a

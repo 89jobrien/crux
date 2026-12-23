@@ -26,7 +26,7 @@ run = "cargo fmt --all"
 [tasks.baml-generate]
 description = "Regenerate baml_client via mise-pinned baml-cli"
 run = "baml-cli generate"
-dir = "crates/crux-agentic"
+dir = "crates/crux-baml"
 
 # Read-only crux pipelines — analysis, audit, and diagnostics.
 # Side-effect pipelines (deploy, approve, release) are excluded.

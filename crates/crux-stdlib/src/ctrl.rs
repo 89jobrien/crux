@@ -1,7 +1,9 @@
 //! Control-flow handlers for pass-through, logging, assertions, and failures.
 
 use crux_runtime::prelude::CruxErr;
-use crux_script::{ArgSchema, ArgType, HandlerMetadata, HandlerRegistry};
+use crux_script::{
+    ArgSchema, ArgType, ConfidenceCapability, HandlerMetadata, HandlerRegistry, ValueSchema,
+};
 use serde_json::Value;
 
 /// If `v` is a shell result object (`{exit_code, stdout, ...}`), return the
@@ -67,7 +69,11 @@ fn to_plaintext_pretty(v: &Value) -> String {
 /// Registers deterministic control and diagnostic handlers.
 pub fn register(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
-        HandlerMetadata::new("ctrl::noop").describe("Pass input through unchanged"),
+        HandlerMetadata::new("ctrl::noop")
+            .describe("Pass input through unchanged")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never),
         |input: Value| async move { Ok(input) },
     );
 
@@ -80,7 +86,10 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .optional("field", ArgType::String)
                     .optional("compact", ArgType::Boolean)
                     .optional("pretty", ArgType::Boolean),
-            ),
+            )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never),
         |input: Value| async move {
             let args = input.get("args");
             let field_name = args.and_then(|a| a.get("field")).and_then(|v| v.as_str());
@@ -126,7 +135,10 @@ pub fn register(registry: &mut HandlerRegistry) {
                 ArgSchema::new()
                     .optional("condition", ArgType::Any)
                     .optional("message", ArgType::String),
-            ),
+            )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never),
         |input: Value| async move {
             let condition = input
                 .get("args")
@@ -154,4 +166,27 @@ pub fn register(registry: &mut HandlerRegistry) {
             }
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ctrl_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

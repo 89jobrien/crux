@@ -103,6 +103,7 @@ fn init_scaffolds_editor_schema_wiring() {
     let output = Command::new(env!("CARGO_BIN_EXE_crux"))
         .arg("init")
         .arg(temp.path())
+        .args(["--template", "pipeline"])
         .output()
         .expect("crux init must execute");
     assert!(

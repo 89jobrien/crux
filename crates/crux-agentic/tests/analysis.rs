@@ -62,7 +62,6 @@ fn registry() -> HandlerRegistry {
 #[tokio::test]
 async fn latency_profile_flags_slow_steps() {
     let reg = registry();
-    let h = reg.get_handler("analysis::latency_profile").unwrap();
     let input = json!({
         "steps": [
             {"name": "a", "started_at": "2026-01-01T00:00:00Z",
@@ -73,7 +72,11 @@ async fn latency_profile_flags_slow_steps() {
              "completed_at": "2026-01-01T00:00:01Z"},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::latency_profile", input)
+        .await
+        .outcome
+        .unwrap();
     let slow = out.value["slow_steps"].as_array().unwrap();
     assert_eq!(slow.len(), 1);
     assert_eq!(slow[0]["name"], "b");
@@ -82,15 +85,17 @@ async fn latency_profile_flags_slow_steps() {
 #[tokio::test]
 async fn latency_profile_empty_steps() {
     let reg = registry();
-    let h = reg.get_handler("analysis::latency_profile").unwrap();
-    let out = h(json!({"steps": []})).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::latency_profile", json!({"steps": []}))
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["slow_steps"].as_array().unwrap().len(), 0);
 }
 
 #[tokio::test]
 async fn token_spend_top3() {
     let reg = registry();
-    let h = reg.get_handler("analysis::token_spend").unwrap();
     let input = json!({
         "steps": [
             {"name": "a", "output": {"metadata": {"tokens": 100}}},
@@ -99,7 +104,11 @@ async fn token_spend_top3() {
             {"name": "d", "output": {"metadata": {"tokens": 50}}},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::token_spend", input)
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["total"], 850);
     let top3 = out.value["top3"].as_array().unwrap();
     assert_eq!(top3[0], "b");
@@ -108,7 +117,6 @@ async fn token_spend_top3() {
 #[tokio::test]
 async fn failure_clusters_groups_by_kind() {
     let reg = registry();
-    let h = reg.get_handler("analysis::failure_clusters").unwrap();
     let input = json!({
         "steps": [
             {"name": "x", "status": "failed", "error": {"kind": "StepFailed"}},
@@ -116,7 +124,11 @@ async fn failure_clusters_groups_by_kind() {
             {"name": "z", "status": "failed", "error": {"kind": "Timeout"}},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::failure_clusters", input)
+        .await
+        .outcome
+        .unwrap();
     let clusters = out.value["clusters"].as_array().unwrap();
     assert_eq!(clusters.len(), 2);
 }
@@ -124,7 +136,6 @@ async fn failure_clusters_groups_by_kind() {
 #[tokio::test]
 async fn replay_cache_hit_ratio() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_cache_hits").unwrap();
     let input = json!({
         "steps": [
             {"name": "a", "cache_hit": true},
@@ -133,7 +144,11 @@ async fn replay_cache_hit_ratio() {
             {"name": "b", "cache_hit": true},
         ]
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::replay_cache_hits", input)
+        .await
+        .outcome
+        .unwrap();
     let by_step = out.value["by_step"].as_array().unwrap();
     let a = by_step.iter().find(|s| s["name"] == "a").unwrap();
     assert_eq!(a["hits"], 1);
@@ -143,13 +158,16 @@ async fn replay_cache_hit_ratio() {
 #[tokio::test]
 async fn tighten_budget_emits_suggestion_above_threshold() {
     let reg = registry();
-    let h = reg.get_handler("analysis::tighten_budget").unwrap();
     let input = json!({
         "args": {},
         "token_spend": {"total": 900},
         "budget": {"tokens": 1000}
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::tighten_budget", input)
+        .await
+        .outcome
+        .unwrap();
     assert!(out.confidence.is_some());
     assert!(out.value.get("suggestion").is_some());
 }
@@ -157,20 +175,22 @@ async fn tighten_budget_emits_suggestion_above_threshold() {
 #[tokio::test]
 async fn tighten_budget_skips_when_under_threshold() {
     let reg = registry();
-    let h = reg.get_handler("analysis::tighten_budget").unwrap();
     let input = json!({
         "args": {},
         "token_spend": {"total": 500},
         "budget": {"tokens": 1000}
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::tighten_budget", input)
+        .await
+        .outcome
+        .unwrap();
     assert!(out.value.get("suggestion").is_none());
 }
 
 #[tokio::test]
 async fn tune_retry_suggests_backoff_for_flaky() {
     let reg = registry();
-    let h = reg.get_handler("analysis::tune_retry").unwrap();
     let input = json!({
         "failure_clusters": {
             "clusters": [
@@ -179,7 +199,11 @@ async fn tune_retry_suggests_backoff_for_flaky() {
             ]
         }
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::tune_retry", input)
+        .await
+        .outcome
+        .unwrap();
     let suggestions = out.value["suggestions"].as_array().unwrap();
     assert_eq!(suggestions.len(), 1);
     assert_eq!(suggestions[0]["step_name"], "flaky_step");
@@ -188,7 +212,6 @@ async fn tune_retry_suggests_backoff_for_flaky() {
 #[tokio::test]
 async fn compress_stages_flags_heavy() {
     let reg = registry();
-    let h = reg.get_handler("analysis::compress_stages").unwrap();
     let input = json!({
         "token_spend": {
             "by_step": [
@@ -198,7 +221,11 @@ async fn compress_stages_flags_heavy() {
             "total": 600
         }
     });
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::compress_stages", input)
+        .await
+        .outcome
+        .unwrap();
     let suggestions = out.value["suggestions"].as_array().unwrap();
     assert_eq!(suggestions.len(), 1);
     assert_eq!(suggestions[0]["stage"], "heavy");
@@ -207,27 +234,36 @@ async fn compress_stages_flags_heavy() {
 #[tokio::test]
 async fn patch_schema_check_valid_yaml() {
     let reg = registry();
-    let h = reg.get_handler("analysis::patch_schema_check").unwrap();
     let input = json!({"patch": "key: value\nlist:\n  - item1\n"});
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::patch_schema_check", input)
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["valid"], true);
 }
 
 #[tokio::test]
 async fn patch_schema_check_invalid_yaml() {
     let reg = registry();
-    let h = reg.get_handler("analysis::patch_schema_check").unwrap();
     let input = json!({"patch": "key: [invalid\n"});
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::patch_schema_check", input)
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["valid"], false);
 }
 
 #[tokio::test]
 async fn patch_schema_check_empty() {
     let reg = registry();
-    let h = reg.get_handler("analysis::patch_schema_check").unwrap();
     let input = json!({"patch": ""});
-    let out = h(input).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::patch_schema_check", input)
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["valid"], false);
 }
 
@@ -238,8 +274,11 @@ async fn patch_schema_check_empty() {
 #[tokio::test]
 async fn replay_dry_run_missing_trace_path() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
-    let out = h(json!({})).await.outcome.unwrap();
+    let out = reg
+        .execute("analysis::replay_dry_run", json!({}))
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["ok"], false);
     let mismatches = out.value["mismatches"].as_array().unwrap();
     assert!(
@@ -253,9 +292,13 @@ async fn replay_dry_run_missing_trace_path() {
 #[tokio::test]
 async fn replay_dry_run_invalid_path_chars() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
     // Leading dash triggers the injection guard.
-    let out = h(json!({"trace_path": "-rm rf /"})).await;
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({"trace_path": "-rm rf /"}),
+        )
+        .await;
     assert!(
         out.outcome.is_err(),
         "expected error for suspicious path, got ok"
@@ -265,13 +308,16 @@ async fn replay_dry_run_invalid_path_chars() {
 #[tokio::test]
 async fn replay_dry_run_clean_trace_ok() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
     let trace = minimal_trace_json("test-agent", &[ok_step("fetch"), ok_step("parse")]);
     let tmp = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(tmp.path(), &trace).unwrap();
 
-    let out = h(json!({"trace_path": tmp.path().to_str().unwrap()}))
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({"trace_path": tmp.path().to_str().unwrap()}),
+        )
         .await
         .outcome
         .unwrap();
@@ -288,13 +334,16 @@ async fn replay_dry_run_clean_trace_ok() {
 #[tokio::test]
 async fn replay_dry_run_detects_failed_step() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
     let trace = minimal_trace_json("test-agent", &[ok_step("fetch"), err_step("validate")]);
     let tmp = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(tmp.path(), &trace).unwrap();
 
-    let out = h(json!({"trace_path": tmp.path().to_str().unwrap()}))
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({"trace_path": tmp.path().to_str().unwrap()}),
+        )
         .await
         .outcome
         .unwrap();
@@ -311,7 +360,6 @@ async fn replay_dry_run_detects_failed_step() {
 #[tokio::test]
 async fn replay_dry_run_patch_ordinal_mismatch() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
     // Trace has: fetch, parse
     let trace = minimal_trace_json("test-agent", &[ok_step("fetch"), ok_step("parse")]);
@@ -321,13 +369,17 @@ async fn replay_dry_run_patch_ordinal_mismatch() {
     // Patch says steps are: fetch, transform  — "transform" != "parse" at ordinal 1
     let patch = "steps:\n  - name: fetch\n  - name: transform\n";
 
-    let out = h(json!({
-        "trace_path": tmp.path().to_str().unwrap(),
-        "patch": patch,
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({
+                "trace_path": tmp.path().to_str().unwrap(),
+                "patch": patch,
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["ok"], false);
     let mismatches = out.value["mismatches"].as_array().unwrap();
     assert!(
@@ -341,7 +393,6 @@ async fn replay_dry_run_patch_ordinal_mismatch() {
 #[tokio::test]
 async fn replay_dry_run_patch_aligns_returns_ok() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
     // Trace has: fetch, parse
     let trace = minimal_trace_json("test-agent", &[ok_step("fetch"), ok_step("parse")]);
@@ -351,25 +402,33 @@ async fn replay_dry_run_patch_aligns_returns_ok() {
     // Patch step names match trace exactly
     let patch = "steps:\n  - name: fetch\n  - name: parse\n";
 
-    let out = h(json!({
-        "trace_path": tmp.path().to_str().unwrap(),
-        "patch": patch,
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({
+                "trace_path": tmp.path().to_str().unwrap(),
+                "patch": patch,
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(out.value["ok"], true);
 }
 
 #[tokio::test]
 async fn replay_dry_run_malformed_trace_returns_err() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
     let tmp = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(tmp.path(), b"not valid json {{{").unwrap();
 
-    let out = h(json!({"trace_path": tmp.path().to_str().unwrap()})).await;
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({"trace_path": tmp.path().to_str().unwrap()}),
+        )
+        .await;
     assert!(
         out.outcome.is_err(),
         "expected error for malformed trace JSON"
@@ -379,9 +438,13 @@ async fn replay_dry_run_malformed_trace_returns_err() {
 #[tokio::test]
 async fn replay_dry_run_nonexistent_file_returns_err() {
     let reg = registry();
-    let h = reg.get_handler("analysis::replay_dry_run").unwrap();
 
-    let out = h(json!({"trace_path": "/tmp/does-not-exist-crux-test-12345.json"})).await;
+    let out = reg
+        .execute(
+            "analysis::replay_dry_run",
+            json!({"trace_path": "/tmp/does-not-exist-crux-test-12345.json"}),
+        )
+        .await;
     assert!(
         out.outcome.is_err(),
         "expected error for missing trace file"

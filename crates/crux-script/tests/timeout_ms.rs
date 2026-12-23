@@ -9,11 +9,17 @@ use std::time::Duration;
 
 fn registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("slow", |_v: Value| async {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        Ok::<Value, CruxErr>(json!("done"))
-    });
-    reg.handler_value("fast", |_v: Value| async { Ok(json!("done")) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("slow"),
+        |_v: Value| async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok::<Value, CruxErr>(json!("done"))
+        },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("fast"),
+        |_v: Value| async { Ok(json!("done")) },
+    );
     Arc::new(reg)
 }
 

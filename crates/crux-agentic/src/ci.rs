@@ -1,6 +1,9 @@
 //! CI diagnostic parsing, normalization, ownership, and fixability handlers.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel, SideEffect};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    SideEffect, ValueSchema,
+};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -28,6 +31,20 @@ fn register_compile_errors(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_COMPILE_ERRORS)
             .describe("Parse rustc error output into structured compile error records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "errors",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("code", ValueSchema::String)
+                            .required("message", ValueSchema::String)
+                            .required("file", ValueSchema::String)
+                            .required("line", ValueSchema::Integer),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -64,6 +81,20 @@ fn register_clippy_violations(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_CLIPPY_VIOLATIONS)
             .describe("Parse clippy warning output into structured violation records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "violations",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("lint", ValueSchema::String)
+                            .required("message", ValueSchema::String)
+                            .required("file", ValueSchema::String)
+                            .required("line", ValueSchema::Integer),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -112,6 +143,19 @@ fn register_nextest_failures(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_NEXTEST_FAILURES)
             .describe("Parse nextest output into structured test failure records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "failures",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("test_name", ValueSchema::String)
+                            .required("message", ValueSchema::String)
+                            .required("file", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -153,6 +197,19 @@ fn register_deny_violations(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_DENY_VIOLATIONS)
             .describe("Parse cargo-deny output into structured license/advisory violation records.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "violations",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("kind", ValueSchema::String)
+                            .required("crate_name", ValueSchema::String)
+                            .required("message", ValueSchema::String),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -192,6 +249,14 @@ fn register_deduplicate_spans(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_DEDUPLICATE_SPANS)
             .describe("Remove duplicate diagnostic spans from errors, violations, and failures.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .optional("errors", ValueSchema::array(ValueSchema::Dynamic))
+                    .optional("violations", ValueSchema::array(ValueSchema::Dynamic))
+                    .optional("failures", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -227,6 +292,11 @@ fn register_classify_severity(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_CLASSIFY_SEVERITY)
             .describe("Rank and label diagnostics by severity: error > failure > warning > info.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("ranked", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -294,6 +364,11 @@ fn register_attach_owners(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::CI_ATTACH_OWNERS)
             .describe("Annotate ranked diagnostics with the owning crate name via cargo metadata.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("ranked", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![SideEffect::Shell, SideEffect::Process])
             .deterministic(true),
@@ -350,13 +425,16 @@ fn register_attach_owners(registry: &mut HandlerRegistry) {
 }
 
 fn register_score_fixability(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::CI_SCORE_FIXABILITY)
-            .describe("Score the auto-fixability ratio of ranked diagnostics.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(handlers::CI_SCORE_FIXABILITY, |input: Value| async move {
+    let metadata = HandlerMetadata::new(handlers::CI_SCORE_FIXABILITY)
+        .describe("Score the auto-fixability ratio of ranked diagnostics.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new().required("ranked", ValueSchema::array(ValueSchema::Dynamic)),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
         let ranked = input
             .get("ranked")
             .and_then(|r| r.as_array())
@@ -398,5 +476,28 @@ fn parse_location(line: &str) -> (String, u64) {
         (file, ln)
     } else {
         (trimmed.to_string(), 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ci_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
     }
 }

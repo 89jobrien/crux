@@ -15,8 +15,8 @@
 //! so a local model is enough to run them without credentials. A pipeline can
 //! still pin an explicit client with the `client` input field.
 
+use crate::baml_client::ClientRegistry;
 use crate::baml_client::async_client::B;
-use baml::ClientRegistry;
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
     ArgSchema, ArgType, ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry,

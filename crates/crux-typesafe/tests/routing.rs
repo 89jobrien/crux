@@ -55,9 +55,10 @@ fn registry(score: f64) -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(score));
     for (name, out) in [("low", "low_out"), ("mid", "mid_out"), ("high", "high_out")] {
-        reg.handler_value(name, move |_input: Value| async move {
-            Ok::<Value, CruxErr>(json!(out))
-        });
+        reg.handler_value_with_metadata(
+            crux_script::HandlerMetadata::dynamic(name),
+            move |_input: Value| async move { Ok::<Value, CruxErr>(json!(out)) },
+        );
     }
     Arc::new(reg)
 }
@@ -141,14 +142,17 @@ fn the_handler_declares_a_usable_confidence_contract() {
 async fn the_step_confidence_and_payload_normalized_agree() {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(1.0));
-    let handler = reg.get_handler("judge::score").unwrap().clone();
 
-    let execution = handler(json!({
-        "state": "something",
-        "instructions": "How severe?",
-        "criteria": ["low", "mid", "high"],
-    }))
-    .await;
+    let execution = reg
+        .execute(
+            "judge::score",
+            json!({
+                "state": "something",
+                "instructions": "How severe?",
+                "criteria": ["low", "mid", "high"],
+            }),
+        )
+        .await;
     let output = execution.outcome.expect("the judgment step must succeed");
 
     let confidence = output.confidence.expect("confidence must be present");
@@ -172,16 +176,19 @@ async fn the_step_confidence_and_payload_normalized_agree() {
 async fn a_single_level_rubric_fails_loudly() {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(1.0));
-    let handler = reg.get_handler("judge::score").unwrap().clone();
 
-    let error = handler(json!({
-        "state": "something",
-        "instructions": "How severe?",
-        "criteria": ["only one level"],
-    }))
-    .await
-    .outcome
-    .expect_err("a one-level rubric cannot be normalized");
+    let error = reg
+        .execute(
+            "judge::score",
+            json!({
+                "state": "something",
+                "instructions": "How severe?",
+                "criteria": ["only one level"],
+            }),
+        )
+        .await
+        .outcome
+        .expect_err("a one-level rubric cannot be normalized");
 
     assert!(
         error.to_string().contains("at least 2 levels"),
@@ -212,16 +219,19 @@ async fn a_choice_answer_is_rejected_by_the_score_handler() {
         &mut reg,
         Arc::new(CannedJudgmentClient::empty().push(choice)),
     );
-    let handler = reg.get_handler("judge::score").unwrap().clone();
 
-    let error = handler(json!({
-        "state": "something",
-        "instructions": "How severe?",
-        "criteria": ["low", "high"],
-    }))
-    .await
-    .outcome
-    .expect_err("a choice answer carries no score to normalize");
+    let error = reg
+        .execute(
+            "judge::score",
+            json!({
+                "state": "something",
+                "instructions": "How severe?",
+                "criteria": ["low", "high"],
+            }),
+        )
+        .await
+        .outcome
+        .expect_err("a choice answer carries no score to normalize");
 
     assert!(
         error.to_string().contains("choice"),
@@ -234,7 +244,6 @@ async fn a_choice_answer_is_rejected_by_the_score_handler() {
 async fn the_request_shape_matches_the_documented_api() {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(2.0));
-    let handler = reg.get_handler("judge::score").unwrap().clone();
 
     // Exercised through the public request builder so the shape is asserted, not
     // assumed: state, the `jev-latest` alias, and a typed `score` question.
@@ -254,8 +263,6 @@ async fn the_request_shape_matches_the_documented_api() {
         value["questions"]["score"]["instructions"],
         json!("How severe?")
     );
-
-    drop(handler);
 }
 
 /// Confidence must be a real number in range; `HandlerOutput` rejects `NaN` and
@@ -265,16 +272,19 @@ async fn the_reported_confidence_is_always_finite_and_in_range() {
     for raw in [0.0, 0.5, 1.0, 1.43, 2.0] {
         let mut reg = HandlerRegistry::new();
         crux_typesafe::register(&mut reg, judge(raw));
-        let handler = reg.get_handler("judge::score").unwrap().clone();
 
-        let output = handler(json!({
-            "state": "something",
-            "instructions": "How severe?",
-            "criteria": ["low", "mid", "high"],
-        }))
-        .await
-        .outcome
-        .expect("the judgment step must succeed");
+        let output = reg
+            .execute(
+                "judge::score",
+                json!({
+                    "state": "something",
+                    "instructions": "How severe?",
+                    "criteria": ["low", "mid", "high"],
+                }),
+            )
+            .await
+            .outcome
+            .expect("the judgment step must succeed");
 
         let confidence = output.confidence.expect("confidence must be present");
         assert!(
@@ -290,16 +300,19 @@ async fn the_reported_confidence_is_always_finite_and_in_range() {
 async fn the_payload_is_readable_as_a_plain_value() {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(1.0));
-    let handler = reg.get_handler("judge::score").unwrap().clone();
 
-    let output: HandlerOutput = handler(json!({
-        "state": "something",
-        "instructions": "How severe?",
-        "criteria": ["low", "mid", "high"],
-    }))
-    .await
-    .outcome
-    .expect("the judgment step must succeed");
+    let output: HandlerOutput = reg
+        .execute(
+            "judge::score",
+            json!({
+                "state": "something",
+                "instructions": "How severe?",
+                "criteria": ["low", "mid", "high"],
+            }),
+        )
+        .await
+        .outcome
+        .expect("the judgment step must succeed");
 
     assert!(output.value["score"].is_number());
     assert!(output.value["probabilities"].is_object());

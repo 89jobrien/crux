@@ -14,7 +14,9 @@ publish = false
 [features]
 # Enables the hooo-backed formal verification test suite.
 # Zero runtime cost: all verification code is #[cfg(feature = "verify")] guarded.
-# Run with: cargo nextest run -p crux-verify --features verify
+# On by default so a plain `cargo nextest run -p crux-verify` runs the proofs
+# instead of finding zero tests (nextest exits 4 on an empty run).
+default = ["verify"]
 verify = []
 
 [dependencies]

@@ -1,4 +1,6 @@
 pipeline: showcase_ci
+input_schema:
+  type: dynamic
 # Fixture-mode CI gate. Reads synthetic cargo-deny output, parses violations,
 # and scores fixability.
 # Demonstrates: join_all, pipe, ctrl::assert, ctrl::log args.

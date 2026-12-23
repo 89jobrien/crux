@@ -25,6 +25,19 @@ struct StepBinding {
     index: usize,
     output: ValueSchema,
     confidence: ConfidenceCapability,
+    /// Arm name -> arm output, populated only for `join_all` groups.
+    members: BTreeMap<String, ValueSchema>,
+}
+
+/// Addressable member schemas of a compiled step: one entry per `join_all` arm.
+fn step_members(kind: &TypedStepKind) -> BTreeMap<String, ValueSchema> {
+    match kind {
+        TypedStepKind::JoinAll { arms, .. } => arms
+            .iter()
+            .map(|arm| (arm.node.label().to_string(), arm.output_schema.clone()))
+            .collect(),
+        _ => BTreeMap::new(),
+    }
 }
 
 struct ReferenceScope<'a> {
@@ -339,16 +352,14 @@ pub fn compile_pipeline(
                 &mut diagnostics,
                 &mut unresolved,
             ),
-            StepDef::Delegate(node) => {
-                mark_delegate_boundary(
-                    node,
-                    &location,
-                    &context,
-                    &mut diagnostics,
-                    &mut unresolved,
-                );
-                None
-            }
+            StepDef::Delegate(node) => compile_delegate_step(
+                node,
+                &location,
+                &current_schema,
+                &context,
+                &mut diagnostics,
+                &mut unresolved,
+            ),
         };
 
         if let Some(compiled) = compiled {
@@ -359,6 +370,7 @@ pub fn compile_pipeline(
                     index,
                     output: compiled.output_schema.clone(),
                     confidence: compiled.confidence,
+                    members: step_members(&compiled.kind),
                 },
             );
             steps.push(compiled);
@@ -1190,10 +1202,14 @@ fn compile_nested_steps(
                 diagnostics,
                 unresolved,
             ),
-            StepDef::Delegate(node) => {
-                mark_delegate_boundary(node, &step_location, &context, diagnostics, unresolved);
-                None
-            }
+            StepDef::Delegate(node) => compile_delegate_step(
+                node,
+                &step_location,
+                &current_schema,
+                &context,
+                diagnostics,
+                unresolved,
+            ),
         }?;
         current_schema = typed.output_schema.clone();
         bindings.insert(
@@ -1202,6 +1218,7 @@ fn compile_nested_steps(
                 index: base_index + offset,
                 output: typed.output_schema.clone(),
                 confidence: typed.confidence,
+                members: step_members(&typed.kind),
             },
         );
         steps.push(typed);
@@ -1688,13 +1705,14 @@ fn resolve_runner(
     Some(runner.clone())
 }
 
-fn mark_delegate_boundary(
+fn compile_delegate_step(
     node: &crate::schema::DelegateNode,
     location: &str,
+    input_schema: &ValueSchema,
     context: &StepCompileContext<'_>,
     diagnostics: &mut Vec<ValidationDiagnostic>,
     unresolved: &mut bool,
-) {
+) -> Option<TypedStep> {
     let Some(metadata) = context.registry.agent_metadata(&node.delegate) else {
         diagnostics.push(diagnostic_for_mode(
             context.options,
@@ -1703,7 +1721,7 @@ fn mark_delegate_boundary(
             format!("agent '{}' is not registered", node.delegate),
         ));
         *unresolved = true;
-        return;
+        return None;
     };
     if !metadata.has_complete_contract() {
         diagnostics.push(diagnostic_for_mode(
@@ -1712,17 +1730,36 @@ fn mark_delegate_boundary(
             location,
             format!("agent '{}' has no complete contract", node.delegate),
         ));
+        if context.options.mode() == CompileMode::Strict {
+            *unresolved = true;
+            return None;
+        }
     }
-    diagnostics.push(diagnostic_for_mode(
-        context.options,
-        ValidationCode::DynamicBoundary,
-        location,
-        format!(
-            "delegate '{}' executes through the runtime boundary",
-            node.delegate
-        ),
-    ));
-    *unresolved = true;
+    let expected_input = metadata
+        .input_schema
+        .as_ref()
+        .unwrap_or(&ValueSchema::Dynamic);
+    if !expected_input.is_assignable_from(input_schema) {
+        diagnostics.push(ValidationDiagnostic::error_with_code(
+            ValidationCode::TypeMismatch,
+            format!("{location}.input"),
+            format!(
+                "agent '{}' expects {expected_input}, but receives {input_schema}",
+                node.delegate
+            ),
+        ));
+        *unresolved = true;
+        return None;
+    }
+    Some(TypedStep {
+        name: node.name.clone().unwrap_or_else(|| node.delegate.clone()),
+        kind: TypedStepKind::Delegate { node: node.clone() },
+        output_schema: metadata
+            .output_schema
+            .clone()
+            .unwrap_or(ValueSchema::Dynamic),
+        confidence: ConfidenceCapability::Never,
+    })
 }
 
 fn compile_args(
@@ -1881,6 +1918,27 @@ fn resolve_reference_schema(
         };
         if binding.index >= current_step {
             return Err(ExprError::ForwardReference(path.to_string()));
+        }
+        // `steps.<group>.<arm>.<tail>` addresses one arm of a join_all group,
+        // mirroring the runtime expression evaluator.
+        if subpath.is_some() && !matches!(field, "output" | "confidence") {
+            if binding.members.is_empty() {
+                return Err(ExprError::UnknownPath(path.to_string()));
+            }
+            let Some(member) = binding.members.get(field) else {
+                return Err(ExprError::UnknownArm {
+                    group: name.to_string(),
+                    arm: field.to_string(),
+                });
+            };
+            let tail = subpath.unwrap_or_default();
+            let tail = tail.strip_prefix("output").unwrap_or(tail);
+            let tail = tail.strip_prefix('.').unwrap_or(tail);
+            return if tail.is_empty() {
+                Ok(member.clone())
+            } else {
+                schema_at_path(member, tail, path)
+            };
         }
         return match (field, subpath) {
             ("output", None) => Ok(binding.output.clone()),

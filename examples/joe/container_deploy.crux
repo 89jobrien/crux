@@ -1,4 +1,6 @@
 pipeline: container_deploy
+input_schema:
+  type: dynamic
 # minibox deployment pipeline: cross-compile for x86_64-unknown-linux-musl,
 # rsync to the VPS, then replace the delegate health check with a direct
 # shell step that polls service endpoints.
@@ -49,10 +51,10 @@ steps:
   # Classify health status into a confidence score (0.0–1.0).
   # Reads health_check output and produces a confidence metric for routing.
   - step: classify_health
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      input: "{{ steps.health_check.output }}"
-      function: Classify
+      subject: "Container health"
+      evidence: "{{ steps.health_check.output }}"
 
   - route_on_confidence: outcome
     value: "{{ steps.classify_health.confidence }}"

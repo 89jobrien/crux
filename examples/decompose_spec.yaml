@@ -1,4 +1,6 @@
 pipeline: decompose_spec
+input_schema:
+  type: dynamic
 # Decompose a spec or implementation plan into a structured HANDOFF-compatible task list.
 #
 # Pipeline input (pass as input.json to crux-run):

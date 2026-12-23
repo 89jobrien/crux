@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::expr::{ExprContext, ExprError, ParsedExpression, TemplateSegment, parse_expression};
 use crate::metadata::{ConfidenceCapability, ObjectSchema, ValueSchema};
 use crate::schema::{
-    ArmDef, BudgetDef, ForEachNode, JoinAllNode, OnErrorDef, PipeNode, PipelineDef,
+    ArmDef, BudgetDef, DelegateNode, ForEachNode, JoinAllNode, OnErrorDef, PipeNode, PipelineDef,
     PipelineDisplayDef, PollNode, RepeatNode, RouteBranch, RouteNode, SpeculateNode, StepNode,
     WhileNode,
 };
@@ -58,14 +58,14 @@ pub(crate) struct TypedLoopBindings {
     pub(crate) item: Option<TypedLoopBinding>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct RuntimeScopeFrame {
     names: HashMap<String, BindingId>,
     values: HashMap<BindingId, Value>,
 }
 
 /// Lexical runtime frames keyed by compiler-assigned binding IDs.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct RuntimeScopes {
     frames: Vec<RuntimeScopeFrame>,
 }
@@ -369,6 +369,9 @@ impl fmt::Debug for TypedRouteBranch {
 #[allow(dead_code)]
 pub(crate) enum TypedStepKind {
     Handler(Box<TypedHandlerStep>),
+    Delegate {
+        node: DelegateNode,
+    },
     Pipe {
         node: PipeNode,
         stages: Vec<TypedArm>,
@@ -451,6 +454,7 @@ impl TypedStep {
                             .is_some_and(TypedValue::reads_handler_confidence)
                     })
             }
+            TypedStepKind::Delegate { .. } => false,
             TypedStepKind::Pipe { stages, .. }
             | TypedStepKind::JoinAll { arms: stages, .. }
             | TypedStepKind::Speculate { arms: stages, .. } => {
@@ -563,12 +567,6 @@ impl TypedPipeline {
         self.steps.len()
     }
 
-    pub(crate) fn supports_simple_execution(&self) -> bool {
-        self.steps
-            .iter()
-            .all(|step| matches!(step.kind, TypedStepKind::Handler(_)))
-    }
-
     pub(crate) fn prefix_is_confidence_dependent(&self, length: usize) -> bool {
         if length == self.steps.len() {
             self.confidence_dependent
@@ -587,7 +585,8 @@ impl TypedPipeline {
             .find(|typed| typed.name == step)
             .and_then(|typed| match &typed.kind {
                 TypedStepKind::Handler(handler) => handler.args.as_ref(),
-                TypedStepKind::Pipe { .. }
+                TypedStepKind::Delegate { .. }
+                | TypedStepKind::Pipe { .. }
                 | TypedStepKind::JoinAll { .. }
                 | TypedStepKind::RouteOnConfidence { .. }
                 | TypedStepKind::Speculate { .. }

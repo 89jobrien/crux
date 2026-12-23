@@ -17,7 +17,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"suggestions": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"action": SchemaProperty { schema: String, required: true }, "reason": SchemaProperty { schema: String, required: true }, "stage": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::failure_clusters`
 
@@ -34,7 +34,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"clusters": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"count": SchemaProperty { schema: Integer, required: true }, "kind": SchemaProperty { schema: String, required: true }, "step_names": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::latency_profile`
 
@@ -51,7 +51,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"median_ms": SchemaProperty { schema: Number, required: true }, "slow_steps": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"duration_ms": SchemaProperty { schema: Number, required: true }, "name": SchemaProperty { schema: String, required: true }, "ratio_to_median": SchemaProperty { schema: Number, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::patch_schema_check`
 
@@ -68,7 +68,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: String }, required: true }, "valid": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `analysis::replay_cache_hits`
 
@@ -85,7 +85,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"by_step": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"hits": SchemaProperty { schema: Integer, required: true }, "misses": SchemaProperty { schema: Integer, required: true }, "name": SchemaProperty { schema: String, required: true }, "ratio": SchemaProperty { schema: Number, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `analysis::replay_dry_run`
 
@@ -102,9 +102,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"agent": SchemaProperty { schema: String, required: false }, "confidence_avg": SchemaProperty { schema: Number, required: false }, "mismatches": SchemaProperty { schema: Array { items: String }, required: true }, "ok": SchemaProperty { schema: Boolean, required: true }, "pipeline_version": SchemaProperty { schema: Union { variants: [String, Null] }, required: false }, "step_count": SchemaProperty { schema: Integer, required: false }}, additional: None }))`
 
 ## `analysis::tighten_budget`
+
+Suggest a tighter token budget based on actual spend ratio.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -117,7 +119,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ratio": SchemaProperty { schema: Number, required: false }, "suggestion": SchemaProperty { schema: Object(ObjectSchema { properties: {"actual_spend": SchemaProperty { schema: Number, required: true }, "current_budget": SchemaProperty { schema: Number, required: true }, "ratio": SchemaProperty { schema: Number, required: true }, "suggested_budget": SchemaProperty { schema: Integer, required: true }}, additional: None }), required: false }}, additional: None }))`
 
 ## `analysis::token_spend`
 
@@ -134,7 +136,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"by_step": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"name": SchemaProperty { schema: String, required: true }, "tokens": SchemaProperty { schema: Integer, required: true }}, additional: None }) }, required: true }, "top3": SchemaProperty { schema: Array { items: String }, required: true }, "total": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `analysis::tune_retry`
 
@@ -151,7 +153,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"suggestions": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"backoff_ms": SchemaProperty { schema: Integer, required: true }, "retry_count": SchemaProperty { schema: Integer, required: true }, "step_name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::attach_owners`
 
@@ -168,7 +170,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `ci::classify_severity`
 
@@ -185,7 +187,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `ci::clippy_violations`
 
@@ -202,7 +204,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "lint": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::compile_errors`
 
@@ -219,7 +221,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"code": SchemaProperty { schema: String, required: true }, "file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::deduplicate_spans`
 
@@ -236,7 +238,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"errors": SchemaProperty { schema: Array { items: Dynamic }, required: false }, "failures": SchemaProperty { schema: Array { items: Dynamic }, required: false }, "violations": SchemaProperty { schema: Array { items: Dynamic }, required: false }}, additional: None }))`
 
 ## `ci::deny_violations`
 
@@ -253,7 +255,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"crate_name": SchemaProperty { schema: String, required: true }, "kind": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::nextest_failures`
 
@@ -270,10 +272,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"failures": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "message": SchemaProperty { schema: String, required: true }, "test_name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `ci::score_fixability`
 
+Score the auto-fixability ratio of ranked diagnostics.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -285,10 +289,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"ranked": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `container::run`
 
+Start a container and return its handle.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -300,10 +306,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"container_id": SchemaProperty { schema: String, required: true }, "state": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `container::wait`
 
+Wait for a container to reach a terminal state.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -315,7 +323,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"state": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `ctrl::assert`
 
@@ -335,7 +343,7 @@ Assert a condition is truthy; fail with message if not
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `ctrl::log`
 
@@ -356,7 +364,7 @@ Log input to stderr and pass through unchanged
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `ctrl::noop`
 
@@ -373,7 +381,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `fs::exists`
 
@@ -392,7 +400,7 @@ Check whether a path exists on the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exists": SchemaProperty { schema: Boolean, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `fs::glob`
 
@@ -411,7 +419,7 @@ Expand a glob pattern and return matching filesystem paths.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"paths": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }))`
 
 ## `fs::read`
 
@@ -430,7 +438,7 @@ Read the contents of a file from the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"content": SchemaProperty { schema: String, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `fs::write`
 
@@ -450,7 +458,7 @@ Write content to a file on the filesystem.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"path": SchemaProperty { schema: String, required: true }, "written": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `git::diff`
 
@@ -470,7 +478,7 @@ Show the git diff, optionally against a specific revision.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"diff": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `git::log`
 
@@ -490,7 +498,7 @@ Return recent git commits as an array of {hash, subject} objects.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"commits": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"hash": SchemaProperty { schema: String, required: true }, "subject": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `git::staged_files`
 
@@ -509,7 +517,7 @@ List files staged for commit in the git index.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"files": SchemaProperty { schema: Array { items: String }, required: true }}, additional: None }))`
 
 ## `git::status`
 
@@ -528,10 +536,12 @@ Return the porcelain git status and a boolean clean flag.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"clean": SchemaProperty { schema: Boolean, required: true }, "porcelain": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `harness::canary`
 
+Canary a candidate harness profile and report the evolution outcome.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -543,10 +553,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `harness::evolve`
 
+Propose a harness profile change and return the resulting profile.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -558,7 +570,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"diff": SchemaProperty { schema: Object(ObjectSchema { properties: {"cpu_delta_millicores": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }, "memory_delta_mb": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }, "network_access_change": SchemaProperty { schema: Union { variants: [Boolean, Null] }, required: true }, "syscall_additions": SchemaProperty { schema: Array { items: String }, required: true }, "syscall_removals": SchemaProperty { schema: Array { items: String }, required: true }, "timeout_delta_seconds": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }}, additional: None }), required: true }, "proposed_profile": SchemaProperty { schema: Object(ObjectSchema { properties: {"allowed_syscalls": SchemaProperty { schema: Array { items: String }, required: true }, "id": SchemaProperty { schema: String, required: true }, "network_access": SchemaProperty { schema: Boolean, required: true }, "resources": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }), required: true }}, additional: None }), required: true }}, additional: None }))`
 
 ## `http::request`
 
@@ -583,7 +595,7 @@ Send a bounded HTTP request subject to an explicit network policy.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"body": SchemaProperty { schema: String, required: true }, "headers": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(String) }), required: true }, "status": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `json::filter_nonempty`
 
@@ -602,7 +614,7 @@ Filter an array to items where a given field is non-empty.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `json::group_by`
 
@@ -621,7 +633,7 @@ Group an array of objects by a shared key field.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }))`
 
 ## `json::jq`
 
@@ -640,7 +652,7 @@ Evaluate a limited jq-style expression against the input.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `json::merge`
 
@@ -659,7 +671,7 @@ Merge a static overlay object into the input.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }))`
 
 ## `json::pick`
 
@@ -678,7 +690,7 @@ Pick a subset of fields from the input object.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }))`
 
 ## `llm::analyze`
 
@@ -726,6 +738,8 @@ Score how strongly evidence supports a claim, reporting that score as confidence
 
 ## `llm::decompose`
 
+Decompose a specification into structured tasks.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -737,10 +751,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"tasks": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"description": SchemaProperty { schema: String, required: true }, "files": SchemaProperty { schema: Array { items: String }, required: true }, "id": SchemaProperty { schema: String, required: true }, "name": SchemaProperty { schema: String, required: true }, "priority": SchemaProperty { schema: String, required: true }, "status": SchemaProperty { schema: String, required: true }, "title": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `llm::extract`
 
+Dispatch a named BAML function over a structured input map.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -752,7 +768,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `llm::invoke`
 
@@ -803,6 +819,8 @@ LLM completion with provider failover, routed through the BAML fallback client.
 
 ## `llm::plan`
 
+Generate a pipeline definition from a goal and optional constraints.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -814,7 +832,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"pipeline_name": SchemaProperty { schema: String, required: true }, "yaml": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `llm::stream`
 
@@ -861,10 +879,12 @@ Run a program with a typed argument vector without shell interpolation.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `review::apply_severity`
 
+Tag each finding with a severity tier based on its source.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -876,14 +896,16 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `review::approve`
 
-- **Risk:** `Low`
-- **Deterministic:** `true`
+Approve a GitHub PR via the gh CLI.
+
+- **Risk:** `Medium`
+- **Deterministic:** `false`
 - **Capabilities:** `[]`
-- **Side effects:** `[None]`
+- **Side effects:** `[Shell]`
 
 ### Arguments
 
@@ -891,7 +913,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"approved": SchemaProperty { schema: Boolean, required: true }}, additional: None }))`
 
 ## `review::arch_boundary_check`
 
@@ -908,7 +930,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"violations": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "imports": SchemaProperty { schema: String, required: true }, "violation": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `review::compose_daily_note`
 
@@ -925,9 +947,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"content": SchemaProperty { schema: String, required: true }, "date": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `review::compute_score`
+
+Compute a 0–1 review score from the ratio of blocking findings.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -940,7 +964,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"blocking_count": SchemaProperty { schema: Integer, required: true }, "score": SchemaProperty { schema: Number, required: true }, "total_findings": SchemaProperty { schema: Integer, required: false }}, additional: None }))`
 
 ## `review::detect_antipatterns`
 
@@ -957,9 +981,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "message": SchemaProperty { schema: String, required: true }, "severity": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `review::group_by_file`
+
+Group findings by file path into a map.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -972,7 +998,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }))`
 
 ## `review::normalize_findings`
 
@@ -989,10 +1015,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: Dynamic, required: true }, "line": SchemaProperty { schema: Dynamic, required: true }, "message": SchemaProperty { schema: Dynamic, required: true }, "severity": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `rx::install`
 
+Install a script into the rx registry and record it.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1004,10 +1032,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"installed": SchemaProperty { schema: String, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `rx::list`
 
+List commands registered in the rx registry.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1019,10 +1049,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"commands": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"description": SchemaProperty { schema: Union { variants: [String, Null] }, required: true }, "install_path": SchemaProperty { schema: String, required: true }, "name": SchemaProperty { schema: String, required: true }, "runtime": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `rx::run`
 
+Run a registered rx command and capture its output.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1034,7 +1066,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `shell::capture`
 
@@ -1056,7 +1088,7 @@ Run a shell command, capture stdout/stderr, and fail on non-zero exit.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `shell::exec`
 
@@ -1078,10 +1110,12 @@ Run a shell command and capture stdout/stderr without failing on non-zero exit.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `sqlite::delete`
 
+Delete rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1093,10 +1127,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::exec`
 
+Execute a SQL statement and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1108,10 +1144,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::insert`
 
+Insert a row and return its rowid.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1123,10 +1161,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"last_insert_rowid": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::query_many`
 
+Run a SELECT and return every row as an object keyed by column name.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1138,10 +1178,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }) }, required: true }}, additional: None }))`
 
 ## `sqlite::query_one`
 
+Run a SELECT expecting exactly one row and return it.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1153,10 +1195,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"row": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }), required: true }}, additional: None }))`
 
 ## `sqlite::update`
 
+Update rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1168,10 +1212,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `sqlite::upsert`
 
+Insert or replace rows and report the affected row count.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1183,10 +1229,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"rows_affected": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `task::create`
 
+Create a project task in a redb task database.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1198,10 +1246,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `task::list`
 
+List project tasks matching optional status, priority, and label filters.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1213,10 +1263,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Array { items: Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: Some(Dynamic) }) })`
 
 ## `task::ready`
 
+List project tasks whose dependencies are satisfied.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1228,10 +1280,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Array { items: Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: Some(Dynamic) }) })`
 
 ## `task::update`
 
+Update a project task's status or priority.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1243,7 +1297,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"updated": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `text::parse_branch_list`
 
@@ -1260,7 +1314,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"branches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"current": SchemaProperty { schema: Boolean, required: true }, "name": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `text::parse_diff`
 
@@ -1277,7 +1331,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"files": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"file": SchemaProperty { schema: String, required: true }, "hunks": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"lines": SchemaProperty { schema: Array { items: String }, required: true }, "new_start": SchemaProperty { schema: Integer, required: true }, "old_start": SchemaProperty { schema: Integer, required: true }}, additional: None }) }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `text::parse_frontmatter`
 
@@ -1294,7 +1348,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"body": SchemaProperty { schema: String, required: true }, "frontmatter": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `text::parse_jsonl`
 
@@ -1311,7 +1365,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `text::parse_vimgrep`
 
@@ -1328,9 +1382,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"matches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"col": SchemaProperty { schema: Integer, required: true }, "file": SchemaProperty { schema: String, required: true }, "line": SchemaProperty { schema: Integer, required: true }, "text": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::build_cleanup_plan`
+
+Build a cleanup confidence score from merged branch and orphaned worktree counts.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -1343,7 +1399,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"merged_branch_count": SchemaProperty { schema: Integer, required: true }, "orphan_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::categorize_commits`
 
@@ -1360,10 +1416,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {}, additional: Some(Array { items: Object(ObjectSchema { properties: {"line": SchemaProperty { schema: String, required: true }}, additional: None }) }) }))`
 
 ## `triage::classify_severity`
 
+Classify secret-chain health and emit a confidence score.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1375,10 +1433,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"broken": SchemaProperty { schema: Integer, required: true }, "findings": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "missing": SchemaProperty { schema: Integer, required: true }, "unloaded": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::classify_true_false`
 
+Classify obfsck findings as true or false positives using file and context heuristics.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1390,7 +1450,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"false_positives": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "true_positives": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::correlate_failures`
 
@@ -1407,7 +1467,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"correlated_failures": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"has_failures": SchemaProperty { schema: Boolean, required: true }, "hook": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }, "total_hooks": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::deduplicate_intent`
 
@@ -1424,7 +1484,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"groups": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"canonical": SchemaProperty { schema: String, required: true }, "duplicates": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "items": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::detect_orphaned_worktrees`
 
@@ -1441,9 +1501,11 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"orphaned_worktrees": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"branch": SchemaProperty { schema: Union { variants: [String, Null] }, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::detect_status_mismatch`
+
+Flag plans whose status contradicts their commit coverage.
 
 - **Risk:** `Low`
 - **Deterministic:** `true`
@@ -1456,7 +1518,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"mismatches": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"mismatch": SchemaProperty { schema: String, required: true }, "plan": SchemaProperty { schema: Dynamic, required: true }}, additional: None }) }, required: true }, "total_plans": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::generate_allowlist_entries`
 
@@ -1473,10 +1535,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"allowlist_entries": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"allowlist_entry": SchemaProperty { schema: String, required: true }, "file": SchemaProperty { schema: String, required: true }, "pattern": SchemaProperty { schema: String, required: true }, "reason": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::group_by_repo`
 
+Group todos into a map keyed by repo name.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1488,10 +1552,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"repos": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Array { items: Dynamic }) }), required: true }}, additional: None }))`
 
 ## `triage::identify_untracked`
 
+Identify todos with no matching issue and emit a coverage confidence score.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1503,7 +1569,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"total": SchemaProperty { schema: Integer, required: true }, "untracked": SchemaProperty { schema: Array { items: Dynamic }, required: true }, "untracked_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::match_plans_to_commits`
 
@@ -1520,7 +1586,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"plans": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::match_todos_to_issues`
 
@@ -1537,10 +1603,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"matched": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::measure_overhead`
 
+Compute p50/p95 latency from hook duration samples and emit a confidence score.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1552,10 +1620,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"p50_ms": SchemaProperty { schema: Number, required: true }, "p95_ms": SchemaProperty { schema: Number, required: true }, "sample_count": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::merge_results`
 
+Aggregate gate pass/fail results into a single summary.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1567,10 +1637,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"failed": SchemaProperty { schema: Integer, required: true }, "gates": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"gate": SchemaProperty { schema: String, required: true }, "status": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }, "passed": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `triage::parse_env_probe`
 
+Parse 1Password, direnv, and dotenvx probe outputs into a findings list.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1582,7 +1654,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"findings": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"component": SchemaProperty { schema: String, required: true }, "detail": SchemaProperty { schema: String, required: false }, "status": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `triage::parse_repo_tags`
 
@@ -1599,12 +1671,14 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"todos": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::score_urgency`
 
+Score and sort todos by urgency using priority weight and age in days.
+
 - **Risk:** `Low`
-- **Deterministic:** `true`
+- **Deterministic:** `false`
 - **Capabilities:** `[]`
 - **Side effects:** `[None]`
 
@@ -1614,7 +1688,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"todos": SchemaProperty { schema: Array { items: Dynamic }, required: true }}, additional: None }))`
 
 ## `triage::suggest_remediation`
 
@@ -1631,4 +1705,4 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"fixes": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"component": SchemaProperty { schema: String, required: true }, "fix": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
