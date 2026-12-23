@@ -293,6 +293,8 @@ No declared arguments.
 
 ## `container::run`
 
+Start a container and return its handle.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -304,10 +306,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"container_id": SchemaProperty { schema: String, required: true }, "state": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `container::wait`
 
+Wait for a container to reach a terminal state.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -319,7 +323,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"state": SchemaProperty { schema: Dynamic, required: true }}, additional: None }))`
 
 ## `ctrl::assert`
 
@@ -536,6 +540,8 @@ Return the porcelain git status and a boolean clean flag.
 
 ## `harness::canary`
 
+Canary a candidate harness profile and report the evolution outcome.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -547,10 +553,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Dynamic)`
 
 ## `harness::evolve`
 
+Propose a harness profile change and return the resulting profile.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -562,7 +570,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"diff": SchemaProperty { schema: Object(ObjectSchema { properties: {"cpu_delta_millicores": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }, "memory_delta_mb": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }, "network_access_change": SchemaProperty { schema: Union { variants: [Boolean, Null] }, required: true }, "syscall_additions": SchemaProperty { schema: Array { items: String }, required: true }, "syscall_removals": SchemaProperty { schema: Array { items: String }, required: true }, "timeout_delta_seconds": SchemaProperty { schema: Union { variants: [Integer, Null] }, required: true }}, additional: None }), required: true }, "proposed_profile": SchemaProperty { schema: Object(ObjectSchema { properties: {"allowed_syscalls": SchemaProperty { schema: Array { items: String }, required: true }, "id": SchemaProperty { schema: String, required: true }, "network_access": SchemaProperty { schema: Boolean, required: true }, "resources": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(Dynamic) }), required: true }}, additional: None }), required: true }}, additional: None }))`
 
 ## `http::request`
 
@@ -587,7 +595,7 @@ Send a bounded HTTP request subject to an explicit network policy.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"body": SchemaProperty { schema: String, required: true }, "headers": SchemaProperty { schema: Object(ObjectSchema { properties: {}, additional: Some(String) }), required: true }, "status": SchemaProperty { schema: Integer, required: true }}, additional: None }))`
 
 ## `json::filter_nonempty`
 

@@ -1,7 +1,9 @@
 //! Pipeline handlers for starting containers and waiting for completion.
 
 use crux_runtime::prelude::CruxErr;
-use crux_script::HandlerRegistry;
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema, ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::adapters::container_client::ContainerClient;
@@ -18,12 +20,28 @@ use crate::adapters::container_client::MockContainerClient;
 
 /// Register container step handlers.
 pub fn register(registry: &mut HandlerRegistry) {
-    registry.handler_value("container::run", |input: Value| async move {
-        handle_run(input).await
-    });
-    registry.handler_value("container::wait", |input: Value| async move {
-        handle_wait(input).await
-    });
+    registry.handler_value_with_metadata(
+        HandlerMetadata::new("container::run")
+            .describe("Start a container and return its handle.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("container_id", ValueSchema::String)
+                    .required("state", ValueSchema::Dynamic),
+            ))
+            .confidence(ConfidenceCapability::Never),
+        |input: Value| async move { handle_run(input).await },
+    );
+    registry.handler_value_with_metadata(
+        HandlerMetadata::new("container::wait")
+            .describe("Wait for a container to reach a terminal state.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("state", ValueSchema::Dynamic),
+            ))
+            .confidence(ConfidenceCapability::Never),
+        |input: Value| async move { handle_wait(input).await },
+    );
 }
 
 /// Build the default container client for the current feature set.
@@ -83,4 +101,27 @@ async fn handle_wait(input: Value) -> Result<Value, CruxErr> {
         .map_err(|e| CruxErr::step_failed("container::wait", e))?;
     serde_json::to_value(json!({"state": state}))
         .map_err(|e| CruxErr::step_failed("container::wait", e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_container_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }
