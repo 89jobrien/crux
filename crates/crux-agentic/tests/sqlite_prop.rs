@@ -40,8 +40,7 @@ proptest! {
         rt.block_on(async {
             let db = setup_db();
             let reg = registry();
-            let insert = reg.get_handler("sqlite::insert").unwrap();
-            insert(json!({
+            reg.execute("sqlite::insert", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "INSERT INTO tasks (name) VALUES (:name)",
@@ -52,8 +51,7 @@ proptest! {
             .outcome
             .unwrap();
 
-            let query = reg.get_handler("sqlite::query_one").unwrap();
-            let result = query(json!({
+            let result = reg.execute("sqlite::query_one", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "SELECT name FROM tasks WHERE id = 1"
@@ -77,7 +75,7 @@ proptest! {
             let db = setup_db();
             let reg = registry();
 
-            reg.get_handler("sqlite::insert").unwrap()(json!({
+            reg.execute("sqlite::insert", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "INSERT INTO tasks (name) VALUES (:name)",
@@ -88,7 +86,7 @@ proptest! {
             .outcome
             .unwrap();
 
-            reg.get_handler("sqlite::update").unwrap()(json!({
+            reg.execute("sqlite::update", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "UPDATE tasks SET name = :name WHERE id = 1",
@@ -99,7 +97,7 @@ proptest! {
             .outcome
             .unwrap();
 
-            let result = reg.get_handler("sqlite::query_one").unwrap()(json!({
+            let result = reg.execute("sqlite::query_one", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "SELECT name FROM tasks WHERE id = 1"
@@ -119,10 +117,9 @@ proptest! {
         rt.block_on(async {
             let db = setup_db();
             let reg = registry();
-            let insert = reg.get_handler("sqlite::insert").unwrap();
 
             for i in 0..n {
-                insert(json!({
+                reg.execute("sqlite::insert", json!({
                     "args": {
                         "db": db.path().to_str().unwrap(),
                         "sql": "INSERT INTO tasks (name) VALUES (:name)",
@@ -134,7 +131,7 @@ proptest! {
                 .unwrap();
             }
 
-            let result = reg.get_handler("sqlite::query_many").unwrap()(json!({
+            let result = reg.execute("sqlite::query_many", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "SELECT * FROM tasks"
@@ -156,7 +153,7 @@ proptest! {
             let db = setup_db();
             let reg = registry();
 
-            reg.get_handler("sqlite::insert").unwrap()(json!({
+            reg.execute("sqlite::insert", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "INSERT INTO tasks (name) VALUES (:name)",
@@ -167,7 +164,7 @@ proptest! {
             .outcome
             .unwrap();
 
-            reg.get_handler("sqlite::delete").unwrap()(json!({
+            reg.execute("sqlite::delete", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "DELETE FROM tasks WHERE id = 1"
@@ -177,7 +174,7 @@ proptest! {
             .outcome
             .unwrap();
 
-            let result = reg.get_handler("sqlite::query_many").unwrap()(json!({
+            let result = reg.execute("sqlite::query_many", json!({
                 "args": {
                     "db": db.path().to_str().unwrap(),
                     "sql": "SELECT * FROM tasks"

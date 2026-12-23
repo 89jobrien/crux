@@ -165,7 +165,7 @@ mod tests {
         let mut without_key = HandlerRegistry::new();
         register_all(&mut without_key);
         assert!(
-            without_key.get_handler(JUDGE_SCORE).is_none(),
+            without_key.get_metadata(JUDGE_SCORE).is_none(),
             "{JUDGE_SCORE} must stay unregistered without a key so unconfigured \
              pipelines keep their current handler set"
         );
@@ -204,7 +204,7 @@ mod tests {
         let mut registry = HandlerRegistry::new();
         register_all(&mut registry);
         assert!(
-            registry.get_handler(JUDGE_SCORE).is_none(),
+            registry.get_metadata(JUDGE_SCORE).is_none(),
             "a whitespace-only key must not register {JUDGE_SCORE}"
         );
 

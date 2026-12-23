@@ -94,7 +94,7 @@ async fn bridge_registers_plugin_handlers_in_registry() {
     let entries = vec![echo_entry()];
     register_plugins(&mut registry, &entries).await.unwrap();
     assert!(
-        registry.get_handler("echo::reflect").is_some(),
+        registry.get_metadata("echo::reflect").is_some(),
         "echo::reflect should be registered"
     );
 }
@@ -123,9 +123,13 @@ async fn bridge_handler_invokes_plugin() {
     let entries = vec![echo_entry()];
     register_plugins(&mut registry, &entries).await.unwrap();
 
-    let handler = registry.get_handler("echo::reflect").unwrap().clone();
     let input = serde_json::json!({"data": "test"});
-    let output = handler(input.clone()).await.outcome.unwrap().value;
+    let output = registry
+        .execute("echo::reflect", input.clone())
+        .await
+        .outcome
+        .unwrap()
+        .value;
     assert_eq!(output, input);
 }
 
@@ -138,12 +142,10 @@ async fn handlers_from_independent_plugins_run_concurrently() {
     ];
     register_plugins(&mut registry, &entries).await.unwrap();
 
-    let first = registry.get_handler("echo::first").unwrap().clone();
-    let second = registry.get_handler("echo::second").unwrap().clone();
     let started = tokio::time::Instant::now();
     let (first_result, second_result) = tokio::join!(
-        first(serde_json::json!({"plugin": "first"})),
-        second(serde_json::json!({"plugin": "second"})),
+        registry.execute("echo::first", serde_json::json!({"plugin": "first"})),
+        registry.execute("echo::second", serde_json::json!({"plugin": "second"})),
     );
 
     assert_eq!(

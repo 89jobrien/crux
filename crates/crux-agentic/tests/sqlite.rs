@@ -30,24 +30,29 @@ fn setup_db() -> NamedTempFile {
 async fn exec_creates_table() {
     let db = NamedTempFile::new().unwrap();
     let reg = registry();
-    let handler = reg.get_handler("sqlite::exec").unwrap();
-    let result = handler(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "CREATE TABLE foo (id INTEGER PRIMARY KEY)"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::exec",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "CREATE TABLE foo (id INTEGER PRIMARY KEY)"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert!(result["rows_affected"].is_number());
 }
 
 #[tokio::test]
 async fn exec_missing_db_returns_error() {
     let reg = registry();
-    let handler = reg.get_handler("sqlite::exec").unwrap();
-    let result = handler(json!({"args": {"sql": "SELECT 1"}})).await.outcome;
+    let result = reg
+        .execute("sqlite::exec", json!({"args": {"sql": "SELECT 1"}}))
+        .await
+        .outcome;
     assert!(result.is_err());
 }
 
@@ -55,8 +60,11 @@ async fn exec_missing_db_returns_error() {
 async fn exec_missing_sql_returns_error() {
     let db = NamedTempFile::new().unwrap();
     let reg = registry();
-    let handler = reg.get_handler("sqlite::exec").unwrap();
-    let result = handler(json!({"args": {"db": db.path().to_str().unwrap()}}))
+    let result = reg
+        .execute(
+            "sqlite::exec",
+            json!({"args": {"db": db.path().to_str().unwrap()}}),
+        )
         .await
         .outcome;
     assert!(result.is_err());
@@ -66,17 +74,20 @@ async fn exec_missing_sql_returns_error() {
 async fn insert_returns_rowid() {
     let db = setup_db();
     let reg = registry();
-    let handler = reg.get_handler("sqlite::insert").unwrap();
-    let result = handler(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "write tests" }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::insert",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                    "params": { ":name": "write tests" }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["last_insert_rowid"], 1);
 }
 
@@ -84,38 +95,46 @@ async fn insert_returns_rowid() {
 async fn query_many_returns_inserted_rows() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "alpha" }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                "params": { ":name": "alpha" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "beta" }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                "params": { ":name": "beta" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let query = reg.get_handler("sqlite::query_many").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT id, name, done FROM tasks ORDER BY id"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::query_many",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT id, name, done FROM tasks ORDER BY id"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     let rows = result["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["name"], "alpha");
@@ -126,27 +145,32 @@ async fn query_many_returns_inserted_rows() {
 async fn query_one_returns_single_row() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "solo" }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                "params": { ":name": "solo" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT id, name FROM tasks WHERE id = 1"
-        }
-    }))
-    .await
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT id, name FROM tasks WHERE id = 1"
+                }
+            }),
+        )
+        .await
+        .unwrap();
     assert_eq!(result["row"]["name"], "solo");
 }
 
@@ -154,15 +178,18 @@ async fn query_one_returns_single_row() {
 async fn query_one_errors_on_no_rows() {
     let db = setup_db();
     let reg = registry();
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT * FROM tasks"
-        }
-    }))
-    .await
-    .outcome;
+    let result = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT * FROM tasks"
+                }
+            }),
+        )
+        .await
+        .outcome;
     assert!(result.is_err());
 }
 
@@ -170,28 +197,33 @@ async fn query_one_errors_on_no_rows() {
 async fn query_one_errors_on_multiple_rows() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
     for name in &["a", "b"] {
-        insert(json!({
-            "args": {
-                "db": db.path().to_str().unwrap(),
-                "sql": "INSERT INTO tasks (name) VALUES (:name)",
-                "params": { ":name": name }
-            }
-        }))
+        reg.execute(
+            "sqlite::insert",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                    "params": { ":name": name }
+                }
+            }),
+        )
         .await
         .outcome
         .unwrap();
     }
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT * FROM tasks"
-        }
-    }))
-    .await
-    .outcome;
+    let result = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT * FROM tasks"
+                }
+            }),
+        )
+        .await
+        .outcome;
     assert!(result.is_err());
 }
 
@@ -199,41 +231,49 @@ async fn query_one_errors_on_multiple_rows() {
 async fn update_modifies_row() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "old" }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                "params": { ":name": "old" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let update = reg.get_handler("sqlite::update").unwrap();
-    let result = update(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "UPDATE tasks SET name = :name WHERE id = 1",
-            "params": { ":name": "new" }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::update",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "UPDATE tasks SET name = :name WHERE id = 1",
+                    "params": { ":name": "new" }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["rows_affected"], 1);
 
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let check = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT name FROM tasks WHERE id = 1"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let check = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT name FROM tasks WHERE id = 1"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(check["row"]["name"], "new");
 }
 
@@ -241,41 +281,49 @@ async fn update_modifies_row() {
 async fn delete_removes_row() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name) VALUES (:name)",
-            "params": { ":name": "to-delete" }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name) VALUES (:name)",
+                "params": { ":name": "to-delete" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let delete = reg.get_handler("sqlite::delete").unwrap();
-    let result = delete(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "DELETE FROM tasks WHERE id = :id",
-            "params": { ":id": 1 }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::delete",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "DELETE FROM tasks WHERE id = :id",
+                    "params": { ":id": 1 }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["rows_affected"], 1);
 
-    let query = reg.get_handler("sqlite::query_many").unwrap();
-    let check = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT * FROM tasks"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let check = reg
+        .execute(
+            "sqlite::query_many",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT * FROM tasks"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(check["rows"].as_array().unwrap().len(), 0);
 }
 
@@ -288,40 +336,48 @@ async fn upsert_inserts_then_replaces() {
             .unwrap();
     }
     let reg = registry();
-    let upsert = reg.get_handler("sqlite::upsert").unwrap();
 
-    upsert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT OR REPLACE INTO kv (key, val) VALUES (:key, :val)",
-            "params": { ":key": "x", ":val": "1" }
-        }
-    }))
+    reg.execute(
+        "sqlite::upsert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT OR REPLACE INTO kv (key, val) VALUES (:key, :val)",
+                "params": { ":key": "x", ":val": "1" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    upsert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT OR REPLACE INTO kv (key, val) VALUES (:key, :val)",
-            "params": { ":key": "x", ":val": "2" }
-        }
-    }))
+    reg.execute(
+        "sqlite::upsert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT OR REPLACE INTO kv (key, val) VALUES (:key, :val)",
+                "params": { ":key": "x", ":val": "2" }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT val FROM kv WHERE key = 'x'"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT val FROM kv WHERE key = 'x'"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["row"]["val"], "2");
 }
 
@@ -329,16 +385,19 @@ async fn upsert_inserts_then_replaces() {
 async fn query_many_empty_table_returns_empty_array() {
     let db = setup_db();
     let reg = registry();
-    let query = reg.get_handler("sqlite::query_many").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT * FROM tasks"
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::query_many",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT * FROM tasks"
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     let rows = result["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 0);
 }
@@ -347,29 +406,34 @@ async fn query_many_empty_table_returns_empty_array() {
 async fn params_bind_correctly() {
     let db = setup_db();
     let reg = registry();
-    let insert = reg.get_handler("sqlite::insert").unwrap();
-    insert(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "INSERT INTO tasks (name, done) VALUES (:name, :done)",
-            "params": { ":name": "paramtest", ":done": 1 }
-        }
-    }))
+    reg.execute(
+        "sqlite::insert",
+        json!({
+            "args": {
+                "db": db.path().to_str().unwrap(),
+                "sql": "INSERT INTO tasks (name, done) VALUES (:name, :done)",
+                "params": { ":name": "paramtest", ":done": 1 }
+            }
+        }),
+    )
     .await
     .outcome
     .unwrap();
 
-    let query = reg.get_handler("sqlite::query_one").unwrap();
-    let result = query(json!({
-        "args": {
-            "db": db.path().to_str().unwrap(),
-            "sql": "SELECT done FROM tasks WHERE name = :name",
-            "params": { ":name": "paramtest" }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "sqlite::query_one",
+            json!({
+                "args": {
+                    "db": db.path().to_str().unwrap(),
+                    "sql": "SELECT done FROM tasks WHERE name = :name",
+                    "params": { ":name": "paramtest" }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["row"]["done"], 1);
 }
 
@@ -386,7 +450,7 @@ async fn all_handlers_registered() {
         "sqlite::upsert",
     ] {
         assert!(
-            reg.get_handler(name).is_some(),
+            reg.get_metadata(name).is_some(),
             "handler not registered: {name}"
         );
     }
@@ -410,7 +474,7 @@ fn constants_match_registered_handlers() {
         SQLITE_UPSERT,
     ] {
         assert!(
-            reg.get_handler(name).is_some(),
+            reg.get_metadata(name).is_some(),
             "constant '{name}' has no matching registered handler"
         );
     }
@@ -423,7 +487,7 @@ fn register_all_includes_sqlite() {
     let mut reg = HandlerRegistry::new();
     crux_agentic::register_all(&mut reg);
     assert!(
-        reg.get_handler(SQLITE_EXEC).is_some(),
+        reg.get_metadata(SQLITE_EXEC).is_some(),
         "register_all must include sqlite::exec"
     );
 }

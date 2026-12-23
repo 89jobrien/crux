@@ -63,7 +63,11 @@ fn legacy_handler_input(invocation: StepInvocation) -> Value {
     let (input, args) = invocation.into_parts();
     match input {
         Value::Object(mut object) => {
-            object.insert("args".to_string(), args);
+            // No declarative arguments means no `args` key: injecting a null
+            // would change the upstream value handlers observe.
+            if !args.is_null() {
+                object.insert("args".to_string(), args);
+            }
             Value::Object(object)
         }
         input => serde_json::json!({ "input": input, "args": args }),
@@ -508,8 +512,36 @@ impl HandlerRegistry {
     }
 
     /// Look up a handler by name.
-    pub fn get_handler(&self, name: &str) -> Option<&BoxHandler> {
+    ///
+    /// Internal to the legacy execution path; external callers use
+    /// [`execute`](Self::execute) or the [`StepRunner`] API.
+    pub(crate) fn get_handler(&self, name: &str) -> Option<&BoxHandler> {
         self.handlers.get(name)
+    }
+
+    /// Execute one registered handler by name with the given upstream value.
+    ///
+    /// When `input` is an object carrying an `args` field, that field is split
+    /// off and delivered as the handler's declarative arguments, matching how
+    /// pipeline steps invoke handlers. Resolution goes through the canonical
+    /// [`StepRunner`] path, so the usage report is preserved on success and
+    /// failure, and an unknown name returns a failed execution instead of
+    /// panicking.
+    pub async fn execute(&self, name: &str, input: Value) -> HandlerExecution {
+        let (input, args) = match input {
+            Value::Object(mut object) => {
+                let args = object.remove("args").unwrap_or(Value::Null);
+                (Value::Object(object), args)
+            }
+            input => (input, Value::Null),
+        };
+        match self.runner(name) {
+            Some(runner) => runner.run(StepInvocation::new(input, args)).await,
+            None => HandlerExecution::unreported(Err(CruxErr::step_failed(
+                name,
+                format!("handler '{name}' is not registered"),
+            ))),
+        }
     }
 
     /// Look up an agent runner by name.
@@ -588,28 +620,28 @@ mod tests {
             |_v| async { Ok(json!(6)) },
         );
 
-        let legacy = registry.get_handler("legacy").unwrap()(Value::Null).await;
+        let legacy = registry.execute("legacy", Value::Null).await;
         assert_eq!(legacy.outcome.as_ref().unwrap().value, json!(1));
         assert_eq!(legacy.usage.usd, None);
         for name in ["legacy_value", "legacy_meta"] {
-            let execution = registry.get_handler(name).unwrap()(Value::Null).await;
+            let execution = registry.execute(name, Value::Null).await;
             assert!(execution.outcome.is_ok());
             assert_eq!(execution.usage.usd, None);
         }
-        let free = registry.get_handler("free").unwrap()(Value::Null).await;
+        let free = registry.execute("free", Value::Null).await;
         assert_eq!(free.usage.usd, Some(UsdAmount::ZERO));
-        let metered = registry.get_handler("metered").unwrap()(Value::Null).await;
+        let metered = registry.execute("metered", Value::Null).await;
         assert_eq!(
             metered.usage,
             HandlerUsage::metered(4, UsdAmount::from_micros(5))
         );
-        let value_free = registry.get_handler("value_free").unwrap()(Value::Null).await;
+        let value_free = registry.execute("value_free", Value::Null).await;
         assert_eq!(value_free.usage.usd, Some(UsdAmount::ZERO));
-        let free_meta = registry.get_handler("free_meta").unwrap()(Value::Null).await;
+        let free_meta = registry.execute("free_meta", Value::Null).await;
         assert_eq!(free_meta.outcome.unwrap().confidence, Some(0.8));
         assert_eq!(free_meta.usage.usd, Some(UsdAmount::ZERO));
         assert!(registry.get_metadata("free_meta").is_some());
-        let value_free_meta = registry.get_handler("value_free_meta").unwrap()(Value::Null).await;
+        let value_free_meta = registry.execute("value_free_meta", Value::Null).await;
         assert!(value_free_meta.outcome.is_ok());
         assert_eq!(value_free_meta.usage.usd, Some(UsdAmount::ZERO));
         assert!(registry.get_metadata("value_free_meta").is_some());
@@ -657,7 +689,7 @@ mod tests {
             "free_meta",
             "value_free_meta",
         ] {
-            let execution = registry.get_handler(name).unwrap()(Value::Null).await;
+            let execution = registry.execute(name, Value::Null).await;
             assert!(execution.outcome.is_err(), "{name}");
             match name {
                 "legacy" | "legacy_value" | "legacy_meta" => {

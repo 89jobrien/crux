@@ -13,8 +13,8 @@ fn registry() -> HandlerRegistry {
 #[tokio::test]
 async fn exec_runs_echo() {
     let reg = registry();
-    let handler = reg.get_handler("shell::exec").unwrap();
-    let result = handler(json!({"args": {"cmd": "echo hello"}}))
+    let result = reg
+        .execute("shell::exec", json!({"args": {"cmd": "echo hello"}}))
         .await
         .outcome
         .unwrap();
@@ -25,8 +25,8 @@ async fn exec_runs_echo() {
 #[tokio::test]
 async fn exec_does_not_fail_on_nonzero_exit() {
     let reg = registry();
-    let handler = reg.get_handler("shell::exec").unwrap();
-    let result = handler(json!({"args": {"cmd": "false"}}))
+    let result = reg
+        .execute("shell::exec", json!({"args": {"cmd": "false"}}))
         .await
         .outcome
         .unwrap();
@@ -36,8 +36,8 @@ async fn exec_does_not_fail_on_nonzero_exit() {
 #[tokio::test]
 async fn capture_succeeds_on_zero_exit() {
     let reg = registry();
-    let handler = reg.get_handler("shell::capture").unwrap();
-    let result = handler(json!({"args": {"cmd": "echo captured"}}))
+    let result = reg
+        .execute("shell::capture", json!({"args": {"cmd": "echo captured"}}))
         .await
         .outcome
         .unwrap();
@@ -47,57 +47,67 @@ async fn capture_succeeds_on_zero_exit() {
 #[tokio::test]
 async fn capture_fails_on_nonzero_exit() {
     let reg = registry();
-    let handler = reg.get_handler("shell::capture").unwrap();
-    let result = handler(json!({"args": {"cmd": "false"}})).await.outcome;
+    let result = reg
+        .execute("shell::capture", json!({"args": {"cmd": "false"}}))
+        .await
+        .outcome;
     assert!(result.is_err());
 }
 
 #[tokio::test]
 async fn exec_missing_cmd_returns_error() {
     let reg = registry();
-    let handler = reg.get_handler("shell::exec").unwrap();
-    let result = handler(json!({})).await.outcome;
+    let result = reg.execute("shell::exec", json!({})).await.outcome;
     assert!(result.is_err());
 }
 
 #[tokio::test]
 async fn exec_env_injection() {
     let reg = registry();
-    let handler = reg.get_handler("shell::exec").unwrap();
-    let result = handler(json!({
-        "args": {
-            "cmd": "echo $CRUX_TEST_VAR",
-            "env": { "CRUX_TEST_VAR": "injected" }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "shell::exec",
+            json!({
+                "args": {
+                    "cmd": "echo $CRUX_TEST_VAR",
+                    "env": { "CRUX_TEST_VAR": "injected" }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["stdout"].as_str().unwrap().trim(), "injected");
 }
 
 #[tokio::test]
 async fn capture_env_injection() {
     let reg = registry();
-    let handler = reg.get_handler("shell::capture").unwrap();
-    let result = handler(json!({
-        "args": {
-            "cmd": "printenv CRUX_FILE_PATH",
-            "env": { "CRUX_FILE_PATH": "/tmp/test.rs" }
-        }
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "shell::capture",
+            json!({
+                "args": {
+                    "cmd": "printenv CRUX_FILE_PATH",
+                    "env": { "CRUX_FILE_PATH": "/tmp/test.rs" }
+                }
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     assert_eq!(result["stdout"].as_str().unwrap().trim(), "/tmp/test.rs");
 }
 
 #[tokio::test]
 async fn exec_env_missing_var_is_empty() {
     let reg = registry();
-    let handler = reg.get_handler("shell::exec").unwrap();
     // No env injected — shell var should be empty (not an error)
-    let result = handler(json!({"args": {"cmd": "echo ${CRUX_UNSET_VAR:-unset}"}}))
+    let result = reg
+        .execute(
+            "shell::exec",
+            json!({"args": {"cmd": "echo ${CRUX_UNSET_VAR:-unset}"}}),
+        )
         .await
         .outcome
         .unwrap();

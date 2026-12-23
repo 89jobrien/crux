@@ -12,7 +12,7 @@ fn llm_plan_handler_registered_by_register_all() {
     let mut reg = crux_script::HandlerRegistry::new();
     crux_agentic::register_all(&mut reg);
     assert!(
-        reg.get_handler("llm::plan").is_some(),
+        reg.get_metadata("llm::plan").is_some(),
         "llm::plan must be registered by register_all"
     );
 }
@@ -26,7 +26,7 @@ fn handler_manifest_includes_llm_stream() {
     let mut reg = crux_script::HandlerRegistry::new();
     crux_agentic::register_all(&mut reg);
     assert!(
-        reg.get_handler("llm::stream").is_some(),
+        reg.get_metadata("llm::stream").is_some(),
         "llm::stream must be registered so planner can reference it"
     );
 }

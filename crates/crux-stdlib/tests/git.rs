@@ -13,16 +13,18 @@ fn registry() -> HandlerRegistry {
 #[tokio::test]
 async fn staged_files_returns_array() {
     let reg = registry();
-    let handler = reg.get_handler("git::staged_files").unwrap();
-    let result = handler(json!({})).await.outcome.unwrap();
+    let result = reg
+        .execute("git::staged_files", json!({}))
+        .await
+        .outcome
+        .unwrap();
     assert!(result["files"].is_array());
 }
 
 #[tokio::test]
 async fn status_returns_clean_field() {
     let reg = registry();
-    let handler = reg.get_handler("git::status").unwrap();
-    let result = handler(json!({})).await.outcome.unwrap();
+    let result = reg.execute("git::status", json!({})).await.outcome.unwrap();
     assert!(result["clean"].is_boolean());
     assert!(result["porcelain"].is_string());
 }
@@ -30,8 +32,11 @@ async fn status_returns_clean_field() {
 #[tokio::test]
 async fn log_returns_commits() {
     let reg = registry();
-    let handler = reg.get_handler("git::log").unwrap();
-    let result = handler(json!({"args": {"n": 3}})).await.outcome.unwrap();
+    let result = reg
+        .execute("git::log", json!({"args": {"n": 3}}))
+        .await
+        .outcome
+        .unwrap();
     let commits = result["commits"].as_array().unwrap();
     assert!(!commits.is_empty());
     let first = &commits[0];
@@ -42,7 +47,6 @@ async fn log_returns_commits() {
 #[tokio::test]
 async fn diff_returns_string() {
     let reg = registry();
-    let handler = reg.get_handler("git::diff").unwrap();
-    let result = handler(json!({})).await.outcome.unwrap();
+    let result = reg.execute("git::diff", json!({})).await.outcome.unwrap();
     assert!(result["diff"].is_string());
 }
