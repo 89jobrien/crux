@@ -3,6 +3,8 @@
 
 [advisories]
 ignore = [
+  # bincode is unmaintained; only reachable via hooo in crux-verify dev-dependencies.
+  "RUSTSEC-2025-0141",
   # chrono is unmaintained (RUSTSEC-2026-0543): every version is affected and
   # there is no patched release. Migrate to jiff/time to clear this (doob todo).
   "RUSTSEC-2026-0543",
