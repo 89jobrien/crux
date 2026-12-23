@@ -10,8 +10,6 @@ rust-version = "1.89.0"
 license = "MIT"
 authors = ["Joseph O'Brien"]
 repository = "https://github.com/89jobrien/crux"
-homepage = "https://github.com/89jobrien/crux"
-readme = "README.md"
 keywords = ["agent", "agentic", "dsl", "replay", "trace"]
 categories = ["development-tools", "asynchronous"]
 
@@ -23,14 +21,12 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 crux-agentic = { path = "crates/crux-agentic", version = "0.5.0" }
 crux-baml = { path = "crates/crux-baml", version = "0.5.0" }
-crux-dsl-cli = { path = "crates/crux-cli", version = "0.5.0" }
 
 # Internal crates
 crux-domain = { path = "crates/crux-domain", version = "0.5.0" }
 crux-improve = { path = "crates/crux-improve", version = "0.5.0" }
 crux-derive = { path = "crates/crux-macros", version = "0.5.0" }
 crux-model = { path = "crates/crux-model", version = "0.5.0" }
-crux-planner = { path = "crates/crux-planner", version = "0.5.0" }
 crux-plugin = { path = "crates/crux-plugin", version = "0.5.0" }
 crux-regression = { path = "crates/crux-regression", version = "0.5.0" }
 crux-runtime = { path = "crates/crux-runtime", version = "0.5.0" }
@@ -40,7 +36,6 @@ crux-stdlib = { path = "crates/crux-stdlib", version = "0.5.0" }
 crux-task = { path = "crates/crux-task", version = "0.5.0" }
 crux-types = { path = "crates/crux-types", version = "0.5.0" }
 crux-typesafe = { path = "crates/crux-typesafe", version = "0.5.0" }
-crux-verify = { path = "crates/crux-verify", version = "0.5.0" }
 
 # Directories
 dirs = "6"
@@ -85,9 +80,6 @@ thiserror = "2"
 
 # Async
 tokio = { version = "1", features = ["full"] }
-
-# Testing
-tokio-test = "0.4"
 
 # TOML parsing
 toml = "0.8"
