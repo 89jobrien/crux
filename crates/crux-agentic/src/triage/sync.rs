@@ -1,7 +1,10 @@
 //! Handlers for matching todos to issues, identifying untracked items,
 //! plan-to-commit matching, and status mismatch detection.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::handlers;
@@ -25,6 +28,11 @@ fn register_match_todos_to_issues(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_MATCH_TODOS_TO_ISSUES)
             .describe("Fuzzy-match todo items to GitHub issues by title edit distance.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("matched", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -74,14 +82,20 @@ fn register_match_todos_to_issues(registry: &mut HandlerRegistry) {
 }
 
 fn register_identify_untracked(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_IDENTIFY_UNTRACKED)
-            .describe("Identify todos with no matching issue and emit a coverage confidence score.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(
-        handlers::TRIAGE_IDENTIFY_UNTRACKED,
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_IDENTIFY_UNTRACKED)
+        .describe("Identify todos with no matching issue and emit a coverage confidence score.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("untracked", ValueSchema::array(ValueSchema::Dynamic))
+                .required("total", ValueSchema::Integer)
+                .required("untracked_count", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(
+        metadata,
         |input: Value| async move {
             let matched = input
                 .get("matched")
@@ -115,6 +129,11 @@ fn register_match_plans_to_commits(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_MATCH_PLANS_TO_COMMITS)
             .describe("Check whether each plan title has a keyword match in the recent commit log.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("plans", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -155,53 +174,60 @@ fn register_match_plans_to_commits(registry: &mut HandlerRegistry) {
 }
 
 fn register_detect_status_mismatch(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_DETECT_STATUS_MISMATCH)
-            .describe("Flag plans whose status contradicts their commit coverage.")
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(
-        handlers::TRIAGE_DETECT_STATUS_MISMATCH,
-        |input: Value| async move {
-            let plans = input
-                .get("plans")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_DETECT_STATUS_MISMATCH)
+        .describe("Flag plans whose status contradicts their commit coverage.")
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required(
+                    "mismatches",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("plan", ValueSchema::Dynamic)
+                            .required("mismatch", ValueSchema::String),
+                    )),
+                )
+                .required("total_plans", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
+        let plans = input
+            .get("plans")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
 
-            let mut mismatches = Vec::new();
-            for plan in &plans {
-                let status = plan
-                    .get("status")
-                    .and_then(|s| s.as_str())
-                    .unwrap_or("open");
-                let has_commit = plan
-                    .get("has_matching_commit")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
+        let mut mismatches = Vec::new();
+        for plan in &plans {
+            let status = plan
+                .get("status")
+                .and_then(|s| s.as_str())
+                .unwrap_or("open");
+            let has_commit = plan
+                .get("has_matching_commit")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
 
-                if status == "done" && !has_commit {
-                    mismatches.push(
-                        json!({"plan": plan, "mismatch": "marked done but no matching commit"}),
-                    );
-                } else if status == "open" && has_commit {
-                    mismatches.push(
-                        json!({"plan": plan, "mismatch": "has commits but still marked open"}),
-                    );
-                }
+            if status == "done" && !has_commit {
+                mismatches
+                    .push(json!({"plan": plan, "mismatch": "marked done but no matching commit"}));
+            } else if status == "open" && has_commit {
+                mismatches
+                    .push(json!({"plan": plan, "mismatch": "has commits but still marked open"}));
             }
+        }
 
-            let confidence: f32 = if plans.is_empty() {
-                1.0
-            } else {
-                (1.0 - mismatches.len() as f64 / plans.len() as f64) as f32
-            };
+        let confidence: f32 = if plans.is_empty() {
+            1.0
+        } else {
+            (1.0 - mismatches.len() as f64 / plans.len() as f64) as f32
+        };
 
-            Ok(HandlerOutput::with_confidence(
-                json!({"mismatches": mismatches, "total_plans": plans.len()}),
-                confidence,
-            ))
-        },
-    );
+        Ok(HandlerOutput::with_confidence(
+            json!({"mismatches": mismatches, "total_plans": plans.len()}),
+            confidence,
+        ))
+    });
 }

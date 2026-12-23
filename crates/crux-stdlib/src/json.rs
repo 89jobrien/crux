@@ -1,10 +1,19 @@
 //! Deterministic JSON projection, merge, and jq-like query handlers.
 
 use crux_runtime::prelude::CruxErr;
-use crux_script::{ArgSchema, ArgType, HandlerMetadata, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ArgSchema, ArgType, ConfidenceCapability, HandlerMetadata, HandlerRegistry, ObjectSchema,
+    RiskLevel, ValueSchema,
+};
 use serde_json::{Map, Value, json};
 
 use crate::error::require_str;
+
+/// An object of arbitrary shape, used where a handler projects or merges
+/// whatever object it receives.
+fn object_schema() -> ValueSchema {
+    ValueSchema::object(ObjectSchema::new().additional(ValueSchema::Dynamic))
+}
 
 /// Registers JSON transformation and query handlers.
 pub fn register(registry: &mut HandlerRegistry) {
@@ -12,6 +21,9 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::pick")
             .describe("Pick a subset of fields from the input object.")
             .args(ArgSchema::new().optional("fields", ArgType::Array))
+            .input_schema(object_schema())
+            .output_schema(object_schema())
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![])
             .capabilities(vec![])
@@ -47,6 +59,9 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::merge")
             .describe("Merge a static overlay object into the input.")
             .args(ArgSchema::new().optional("with", ArgType::Object))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(object_schema())
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![])
             .capabilities(vec![])
@@ -79,6 +94,11 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::group_by")
             .describe("Group an array of objects by a shared key field.")
             .args(ArgSchema::new().optional("key", ArgType::String))
+            .input_schema(object_schema())
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().additional(ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![])
             .capabilities(vec![])
@@ -120,6 +140,11 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::filter_nonempty")
             .describe("Filter an array to items where a given field is non-empty.")
             .args(ArgSchema::new().optional("field", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required("items", ValueSchema::array(ValueSchema::Dynamic)),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![])
             .capabilities(vec![])
@@ -159,6 +184,9 @@ pub fn register(registry: &mut HandlerRegistry) {
         HandlerMetadata::new("json::jq")
             .describe("Evaluate a limited jq-style expression against the input.")
             .args(ArgSchema::new().required("expr", ArgType::String))
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .side_effects(vec![])
             .capabilities(vec![])
@@ -617,4 +645,27 @@ fn traverse(value: &Value, path: &str) -> Value {
         };
     }
     current
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_json_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

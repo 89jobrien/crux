@@ -1,4 +1,6 @@
 pipeline: harness_rollback
+input_schema:
+  type: dynamic
 # Detect degraded harness performance and roll back to the previous profile.
 # Polls health metrics, classifies degradation, and restores the prior state.
 budget: { calls: 8 }
@@ -11,10 +13,10 @@ steps:
     # Poll current harness health: OOM events, restart count, latency
 
   - step: classify_health
-    handler: llm::extract
+    handler: llm::analyze
     args:
-      input: "{{ steps.health_check.output }}"
-      function: ClassifyHealth
+      subject: "Harness health"
+      evidence: "{{ steps.health_check.output }}"
     # Score harness health as confidence 0.0-1.0
 
   - route_on_confidence: action

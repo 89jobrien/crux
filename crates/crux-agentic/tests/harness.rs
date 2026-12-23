@@ -13,14 +13,13 @@ fn registry() -> HandlerRegistry {
 #[tokio::test]
 async fn harness_handlers_registered() {
     let reg = registry();
-    assert!(reg.get_handler("harness::evolve").is_some());
-    assert!(reg.get_handler("harness::canary").is_some());
+    assert!(reg.get_metadata("harness::evolve").is_some());
+    assert!(reg.get_metadata("harness::canary").is_some());
 }
 
 #[tokio::test]
 async fn harness_canary_returns_outcome() {
     let reg = registry();
-    let handler = reg.get_handler("harness::canary").unwrap();
     let input = json!({
         "args": {
             "baseline_profile": {
@@ -39,6 +38,11 @@ async fn harness_canary_returns_outcome() {
             "eval_cmd": ["./run-benchmarks"]
         }
     });
-    let result = handler(input).await.outcome.unwrap().value;
+    let result = reg
+        .execute("harness::canary", input)
+        .await
+        .outcome
+        .unwrap()
+        .value;
     assert!(result.get("outcome").is_some());
 }

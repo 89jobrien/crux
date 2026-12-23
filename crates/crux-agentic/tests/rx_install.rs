@@ -25,29 +25,35 @@ async fn rx_install_and_list() {
 
     let reg = registry();
 
-    let install_handler = reg.get_handler("rx::install").unwrap();
-    let result = install_handler(json!({
-        "args": {
-            "name": "hello",
-            "source": script_path.to_string_lossy(),
-            "description": "says hello",
-            "registry": registry_path.to_string_lossy(),
-        },
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let result = reg
+        .execute(
+            "rx::install",
+            json!({
+                "args": {
+                    "name": "hello",
+                    "source": script_path.to_string_lossy(),
+                    "description": "says hello",
+                    "registry": registry_path.to_string_lossy(),
+                },
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
 
     assert_eq!(result["installed"], "hello");
     assert!(result["path"].as_str().unwrap().contains("hello"));
 
-    let list_handler = reg.get_handler("rx::list").unwrap();
-    let list_result = list_handler(json!({
-        "args": { "registry": registry_path.to_string_lossy() },
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let list_result = reg
+        .execute(
+            "rx::list",
+            json!({
+                "args": { "registry": registry_path.to_string_lossy() },
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
 
     let commands = list_result["commands"].as_array().unwrap();
     assert_eq!(commands.len(), 1);
@@ -66,17 +72,20 @@ async fn rx_install_missing_source_fails() {
     let registry_path = tmp.path().join("rx").join("registry.json");
 
     let reg = registry();
-    let handler = reg.get_handler("rx::install").unwrap();
 
-    let result = handler(json!({
-        "args": {
-            "name": "bogus",
-            "source": "/nonexistent/script.sh",
-            "registry": registry_path.to_string_lossy(),
-        },
-    }))
-    .await
-    .outcome;
+    let result = reg
+        .execute(
+            "rx::install",
+            json!({
+                "args": {
+                    "name": "bogus",
+                    "source": "/nonexistent/script.sh",
+                    "registry": registry_path.to_string_lossy(),
+                },
+            }),
+        )
+        .await
+        .outcome;
 
     assert!(result.is_err());
 }
@@ -92,7 +101,6 @@ async fn rx_install_replaces_existing_entry() {
     std::fs::write(&script_v2, "#!/bin/sh\necho v2").unwrap();
 
     let reg = registry();
-    let install = reg.get_handler("rx::install").unwrap();
 
     let mk_input = |source: &std::path::Path| {
         json!({
@@ -104,16 +112,25 @@ async fn rx_install_replaces_existing_entry() {
         })
     };
 
-    install(mk_input(&script_v1)).await.outcome.unwrap();
-    install(mk_input(&script_v2)).await.outcome.unwrap();
+    reg.execute("rx::install", mk_input(&script_v1))
+        .await
+        .outcome
+        .unwrap();
+    reg.execute("rx::install", mk_input(&script_v2))
+        .await
+        .outcome
+        .unwrap();
 
-    let list = reg.get_handler("rx::list").unwrap();
-    let list_result = list(json!({
-        "args": { "registry": registry_path.to_string_lossy() },
-    }))
-    .await
-    .outcome
-    .unwrap();
+    let list_result = reg
+        .execute(
+            "rx::list",
+            json!({
+                "args": { "registry": registry_path.to_string_lossy() },
+            }),
+        )
+        .await
+        .outcome
+        .unwrap();
     let commands = list_result["commands"].as_array().unwrap();
     assert_eq!(commands.len(), 1);
 

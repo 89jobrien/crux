@@ -1,4 +1,6 @@
 pipeline: herald_daily
+input_schema:
+  type: dynamic
 # Synthesize cross-project git activity into an Obsidian daily note.
 # Scans multiple repos for today's commits and produces a structured summary.
 budget: { calls: 12, tokens: 10000 }

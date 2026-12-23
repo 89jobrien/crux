@@ -1,4 +1,6 @@
 pipeline: agent_meta_eval
+input_schema:
+  type: dynamic
 # Evaluate a completed braid/agentbox agent run from its persisted Crux trace.
 # Fan out to all analysis dimensions, speculate on the best optimization patch,
 # then pipe the patch through validation. Recovery::Skip keeps the pipeline

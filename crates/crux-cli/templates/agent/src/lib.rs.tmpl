@@ -1,0 +1,14 @@
+//! A Crux agent.
+
+use crux::prelude::*;
+
+/// Greet someone, recording the greeting as a traced step.
+#[crux::agent]
+pub async fn hello(name: String) -> Crux<String> {
+    let message = x
+        .step("greet", || async move {
+            Ok::<String, CruxErr>(format!("hello, {name}"))
+        })
+        .await?;
+    Ok(message)
+}

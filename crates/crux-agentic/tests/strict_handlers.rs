@@ -46,7 +46,7 @@ fn find_unregistered(pipeline_yaml: &str) -> Vec<String> {
 
     let mut unregistered = Vec::new();
     for name in collect_handler_names(&pipeline) {
-        if reg.get_handler(&name).is_none() && !unregistered.contains(&name) {
+        if reg.get_metadata(&name).is_none() && !unregistered.contains(&name) {
             unregistered.push(name);
         }
     }

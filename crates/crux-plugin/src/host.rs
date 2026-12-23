@@ -22,25 +22,57 @@
 //! [`PluginEntry::sandbox`] is enforced at spawn time: the child's
 //! environment is cleared and only the resolved manifest `env` plus the
 //! sandbox `env_allow` list are set, so a plugin can never silently inherit
-//! the host's full environment. `fs_allow`, `network`, and `max_memory_mb`
-//! are declared and handed to the plugin via `CRUX_SANDBOX_POLICY` (JSON)
-//! for self-enforcement -- see [`crate::manifest::SandboxPolicy`] for the
-//! current enforcement boundary.
+//! the host's full environment. On macOS, `sandbox-exec` additionally
+//! enforces `network: deny` and, when `fs_allow` is non-empty, confines
+//! filesystem writes to those paths. `max_memory_mb` is handed to the plugin
+//! via `CRUX_SANDBOX_POLICY` (JSON) for self-enforcement -- see
+//! [`crate::manifest::SandboxPolicy`] for the current enforcement boundary.
+//!
+//! ## Protocol compatibility
+//!
+//! Plugins may report their protocol version in the `Declare` response. A
+//! plugin that omits it is treated as protocol 1.0 (backward compatible); a
+//! plugin whose major version differs from [`PROTOCOL_VERSION`] is rejected
+//! with [`PluginError::IncompatibleProtocol`]. Minor versions are additive.
+//!
+//! ## Reloading
+//!
+//! [`PluginHost::reload_plugin`] restarts one plugin behind a drain, and
+//! [`PluginHost::reload_changed`] reloads every plugin whose binary changed
+//! (length or modification time) since it was loaded.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::SystemTime;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::manifest::{PluginEntry, PluginLifecycle};
-use crate::protocol::{HandlerDecl, Request, Response};
+use crate::manifest::{PluginEntry, PluginLifecycle, SandboxPolicy};
+use crate::protocol::{HandlerDecl, PROTOCOL_VERSION, ProtocolVersion, Request, Response};
 
 /// Maximum number of automatic restart attempts after a process failure
 /// before a plugin is left in [`PluginLifecycle::Failed`] for good.
 const MAX_RESTART_ATTEMPTS: u32 = 3;
+
+/// Identity of a plugin binary at load time, used to detect in-place updates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PluginFingerprint {
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+impl PluginFingerprint {
+    fn of(path: &str) -> std::io::Result<Self> {
+        let metadata = std::fs::metadata(path)?;
+        Ok(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+        })
+    }
+}
 
 /// A running plugin subprocess.
 struct PluginProcess {
@@ -58,6 +90,9 @@ struct PluginSlot {
     state: Arc<RwLock<PluginLifecycle>>,
     entry: PluginEntry,
     restart_count: AtomicU32,
+    /// Binary identity at the last successful spawn; a mismatch triggers
+    /// [`PluginHost::reload_changed`].
+    fingerprint: RwLock<Option<PluginFingerprint>>,
 }
 
 /// Manages all loaded plugins and routes handler invocations.
@@ -100,6 +135,7 @@ impl PluginHost {
             state: Arc::new(RwLock::new(PluginLifecycle::Running)),
             entry: entry.clone(),
             restart_count: AtomicU32::new(0),
+            fingerprint: RwLock::new(PluginFingerprint::of(&entry.path).ok()),
         };
         self.plugins.insert(entry.name.clone(), slot);
         Ok(())
@@ -227,7 +263,29 @@ impl PluginHost {
 
         drop(proc);
         *slot.state.write().await = PluginLifecycle::Running;
+        *slot.fingerprint.write().await = PluginFingerprint::of(&slot.entry.path).ok();
         Ok(())
+    }
+
+    /// Reload every plugin whose binary changed since it was loaded.
+    ///
+    /// Change is detected from the binary's length and modification time, so
+    /// an in-place rebuild or reinstall triggers a drain-and-restart on the
+    /// next call. Returns the names of the reloaded plugins. A plugin whose
+    /// binary cannot be inspected is treated as unchanged.
+    pub async fn reload_changed(&mut self) -> Result<Vec<String>, PluginError> {
+        let mut changed = Vec::new();
+        for (name, slot) in &self.plugins {
+            if let Ok(current) = PluginFingerprint::of(&slot.entry.path)
+                && slot.fingerprint.read().await.as_ref() != Some(&current)
+            {
+                changed.push(name.clone());
+            }
+        }
+        for name in &changed {
+            self.reload_plugin(name).await?;
+        }
+        Ok(changed)
     }
 
     /// Gracefully shut down all plugin processes.
@@ -298,6 +356,7 @@ async fn spawn_and_declare(
         .map_err(|e| PluginError::EnvResolution(e.to_string()))?;
 
     let mut child = sandboxed_command(entry, &resolved_env)
+        .kill_on_drop(true)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit())
@@ -326,7 +385,20 @@ async fn spawn_and_declare(
 
     let resp = send_recv(&mut proc, &Request::Declare).await?;
     let handlers = match resp {
-        Response::Declare { handlers } => handlers,
+        Response::Declare {
+            handlers, version, ..
+        } => {
+            if let Some(plugin_version) = version
+                && !PROTOCOL_VERSION.is_compatible_with(plugin_version)
+            {
+                return Err(PluginError::IncompatibleProtocol {
+                    plugin: entry.name.clone(),
+                    host: PROTOCOL_VERSION,
+                    plugin_version,
+                });
+            }
+            handlers
+        }
         other => {
             return Err(PluginError::Protocol(format!(
                 "expected Declare response, got: {other:?}"
@@ -338,16 +410,23 @@ async fn spawn_and_declare(
 }
 
 /// Builds the `Command` for a plugin's subprocess, enforcing
-/// [`SandboxPolicy`] at the environment boundary.
+/// [`SandboxPolicy`] at the environment boundary and, on macOS, confining
+/// network access with Seatbelt.
 ///
 /// The child's environment is cleared (`env_clear`) so it never inherits
 /// the host process's full environment -- only the manifest's resolved
 /// `env` plus `sandbox.env_allow` (looked up from the host environment) are
-/// set. The declarative `fs_allow`/`network`/`max_memory_mb` fields are
-/// serialized into `CRUX_SANDBOX_POLICY` for the plugin to read and
-/// self-enforce.
+/// set. The declarative policy is also serialized into
+/// `CRUX_SANDBOX_POLICY` for the plugin to read and self-enforce.
 fn sandboxed_command(entry: &PluginEntry, resolved_env: &HashMap<String, String>) -> Command {
-    let mut cmd = Command::new(&entry.path);
+    let mut cmd = match seatbelt_profile(&entry.sandbox) {
+        Some(profile) => {
+            let mut cmd = Command::new("/usr/bin/sandbox-exec");
+            cmd.arg("-p").arg(profile).arg(&entry.path);
+            cmd
+        }
+        None => Command::new(&entry.path),
+    };
     cmd.env_clear();
     cmd.envs(resolved_env);
 
@@ -362,6 +441,65 @@ fn sandboxed_command(entry: &PluginEntry, resolved_env: &HashMap<String, String>
     }
 
     cmd
+}
+
+/// Seatbelt profile for a sandbox policy, or `None` when the policy needs
+/// no OS-level confinement.
+///
+/// Enforced at the OS boundary on macOS (via `sandbox-exec`):
+///
+/// - `network: deny` -- all network operations are denied.
+/// - `fs_allow` -- when non-empty, the plugin runs fully contained
+///   (`deny default`) with writes permitted only under the listed paths.
+///   Reads stay unrestricted so dynamic loading keeps working. Paths are
+///   canonicalized because Seatbelt matches the resolved path (`/tmp` is a
+///   symlink to `/private/tmp` on macOS).
+///
+/// `max_memory_mb` stays advisory -- see [`SandboxPolicy`].
+#[cfg(target_os = "macos")]
+fn seatbelt_profile(policy: &SandboxPolicy) -> Option<String> {
+    let confine_network = policy.network == crate::manifest::NetworkPolicy::Deny;
+    let confine_writes = !policy.fs_allow.is_empty();
+    if !confine_network && !confine_writes {
+        return None;
+    }
+
+    if !confine_writes {
+        return Some("(version 1)\n(allow default)\n(deny network*)\n".to_string());
+    }
+
+    // Containment needs an explicit allow-list of runtime primitives: the
+    // Rust runtime allocates guard pages (mach), dynamic loading reads files,
+    // and the plugin writes its protocol responses to stdout pipes.
+    let mut profile = String::from(
+        "(version 1)\n\
+         (deny default)\n\
+         (allow process*)\n\
+         (allow file-read*)\n\
+         (allow mach*)\n\
+         (allow sysctl*)\n\
+         (allow ipc-posix*)\n\
+         (allow signal)\n",
+    );
+    if !confine_network {
+        profile.push_str("(allow network*)\n");
+    }
+    for path in &policy.fs_allow {
+        let canonical =
+            std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path));
+        let escaped = canonical
+            .display()
+            .to_string()
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        profile.push_str(&format!("(allow file-write* (subpath \"{escaped}\"))\n"));
+    }
+    Some(profile)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn seatbelt_profile(_policy: &SandboxPolicy) -> Option<String> {
+    None
 }
 
 /// Send a request and read one response line.
@@ -420,4 +558,12 @@ pub enum PluginError {
     },
     #[error("plugin '{plugin}' exhausted {attempts} restart attempt(s)")]
     RestartExhausted { plugin: String, attempts: u32 },
+    #[error(
+        "plugin '{plugin}' speaks protocol {plugin_version:?}, incompatible with host {host:?}"
+    )]
+    IncompatibleProtocol {
+        plugin: String,
+        host: ProtocolVersion,
+        plugin_version: ProtocolVersion,
+    },
 }

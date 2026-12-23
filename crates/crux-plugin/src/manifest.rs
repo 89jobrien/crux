@@ -148,23 +148,24 @@ impl PluginEntry {
 /// `env_allow` is enforced directly by the host at spawn time: the child
 /// process environment is cleared (it does **not** inherit the host's full
 /// environment) and only variables declared in [`PluginEntry::env`] plus
-/// this allowlist are set. `fs_allow`, `network`, and `max_memory_mb` are
-/// declared here and serialized into the `CRUX_SANDBOX_POLICY` environment
-/// variable passed to the child for self-enforcement -- the host does not
-/// currently provide OS-level filesystem jailing, network namespacing, or
-/// resource-limit enforcement. That is tracked as follow-up work; treat
-/// those three fields as advisory until a platform-specific backend lands.
+/// this allowlist are set. On macOS, `sandbox-exec` also enforces
+/// `network: deny` and confines filesystem writes to `fs_allow` when it is
+/// non-empty. `max_memory_mb` is serialized into the `CRUX_SANDBOX_POLICY`
+/// environment variable passed to the child for self-enforcement -- the host
+/// does not provide resource-limit enforcement, so treat it as advisory.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct SandboxPolicy {
     /// Extra environment variable names to pass through from the host
     /// process, beyond those declared in [`PluginEntry::env`].
     #[serde(default)]
     pub env_allow: Vec<String>,
-    /// Filesystem paths the plugin is permitted to access. Advisory --
-    /// forwarded to the plugin, not enforced by the OS.
+    /// Filesystem paths the plugin may write to. Enforced on macOS when
+    /// non-empty (writes elsewhere are denied; reads stay unrestricted);
+    /// advisory on other platforms.
     #[serde(default)]
     pub fs_allow: Vec<String>,
-    /// Whether the plugin is permitted outbound network access. Advisory.
+    /// Whether the plugin is permitted outbound network access. Enforced on
+    /// macOS; advisory on other platforms.
     #[serde(default)]
     pub network: NetworkPolicy,
     /// Advisory memory ceiling in megabytes.

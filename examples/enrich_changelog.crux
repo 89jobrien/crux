@@ -1,4 +1,6 @@
 pipeline: enrich_changelog
+input_schema:
+  type: dynamic
 # Input: { function: "GenerateChangelog", input: { name, commits } }
 # Output: { summary: "...", highlights: [...] }
 budget: { calls: 2 }

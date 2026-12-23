@@ -9,7 +9,8 @@ use std::process::Stdio;
 
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
-    ArgSchema, ArgType, Capability, HandlerMetadata, HandlerRegistry, RiskLevel, SideEffect,
+    ArgSchema, ArgType, Capability, ConfidenceCapability, HandlerMetadata, HandlerRegistry,
+    ObjectSchema, RiskLevel, SideEffect, ValueSchema,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -42,6 +43,9 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .optional("stdin", ArgType::String)
                     .optional("fail_on_nonzero", ArgType::Boolean),
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(process_output_schema())
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::High)
             .side_effects(vec![SideEffect::Process])
             .capabilities(vec![Capability::Process])
@@ -82,10 +86,23 @@ fn shell_metadata(name: &str, fail_on_nonzero: bool) -> HandlerMetadata {
                 .optional("env", ArgType::Object)
                 .optional("ignore_exit", ArgType::Boolean),
         )
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(process_output_schema())
+        .confidence(ConfidenceCapability::Never)
         .risk(RiskLevel::High)
         .side_effects(vec![SideEffect::Shell, SideEffect::Process])
         .capabilities(vec![Capability::Shell, Capability::Process])
         .deterministic(false)
+}
+
+/// Output contract shared by `shell::*` and `process::run`.
+fn process_output_schema() -> ValueSchema {
+    ValueSchema::object(
+        ObjectSchema::new()
+            .required("exit_code", ValueSchema::Integer)
+            .required("stdout", ValueSchema::String)
+            .required("stderr", ValueSchema::String),
+    )
 }
 
 async fn run_shell(input: Value, fail_on_nonzero: bool) -> Result<Value, CruxErr> {
@@ -194,4 +211,27 @@ async fn run_process(input: Value) -> Result<Value, CruxErr> {
         "stdout": stdout,
         "stderr": stderr,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shell_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

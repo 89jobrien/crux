@@ -1,4 +1,6 @@
 pipeline: read_and_pick
+input_schema:
+  type: dynamic
 # Read a file and extract fields — no API keys required.
 #
 # This pipeline demonstrates basic crux functionality using only

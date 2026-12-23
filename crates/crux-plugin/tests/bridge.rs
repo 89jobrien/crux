@@ -3,7 +3,8 @@
 use crux_plugin::bridge::register_plugins;
 use crux_plugin::manifest::{EnvValue, PluginEntry, SandboxPolicy};
 use crux_script::{
-    CompileOptions, HandlerRegistry, Runner, ValidationCode, ValueSchema, compile_pipeline, load,
+    CompileOptions, ConfidenceCapability, HandlerRegistry, Runner, ValidationCode, ValueSchema,
+    compile_pipeline, load,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -93,7 +94,7 @@ async fn bridge_registers_plugin_handlers_in_registry() {
     let entries = vec![echo_entry()];
     register_plugins(&mut registry, &entries).await.unwrap();
     assert!(
-        registry.get_handler("echo::reflect").is_some(),
+        registry.get_metadata("echo::reflect").is_some(),
         "echo::reflect should be registered"
     );
 }
@@ -122,9 +123,13 @@ async fn bridge_handler_invokes_plugin() {
     let entries = vec![echo_entry()];
     register_plugins(&mut registry, &entries).await.unwrap();
 
-    let handler = registry.get_handler("echo::reflect").unwrap().clone();
     let input = serde_json::json!({"data": "test"});
-    let output = handler(input.clone()).await.outcome.unwrap().value;
+    let output = registry
+        .execute("echo::reflect", input.clone())
+        .await
+        .outcome
+        .unwrap()
+        .value;
     assert_eq!(output, input);
 }
 
@@ -137,12 +142,10 @@ async fn handlers_from_independent_plugins_run_concurrently() {
     ];
     register_plugins(&mut registry, &entries).await.unwrap();
 
-    let first = registry.get_handler("echo::first").unwrap().clone();
-    let second = registry.get_handler("echo::second").unwrap().clone();
     let started = tokio::time::Instant::now();
     let (first_result, second_result) = tokio::join!(
-        first(serde_json::json!({"plugin": "first"})),
-        second(serde_json::json!({"plugin": "second"})),
+        registry.execute("echo::first", serde_json::json!({"plugin": "first"})),
+        registry.execute("echo::second", serde_json::json!({"plugin": "second"})),
     );
 
     assert_eq!(
@@ -211,7 +214,10 @@ async fn a_malformed_declared_schema_fails_at_load_time() {
 #[tokio::test]
 async fn a_typed_plugin_output_resolves_the_for_each_dynamic_boundary() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     let entries = vec![typed_echo_entry("typed", "echo::typed", string_array())];
     register_plugins(&mut registry, &entries).await.unwrap();
 
@@ -231,7 +237,10 @@ async fn a_typed_plugin_output_resolves_the_for_each_dynamic_boundary() {
 #[tokio::test]
 async fn an_untyped_plugin_output_still_reports_the_dynamic_boundary() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     register_plugins(&mut registry, &[echo_entry()])
         .await
         .unwrap();
@@ -245,14 +254,59 @@ async fn an_untyped_plugin_output_still_reports_the_dynamic_boundary() {
     );
 }
 
-/// A plugin can only declare its output shape, so it cannot satisfy the
-/// separate `has_complete_contract` gate, which also wants an input schema and
-/// a confidence capability. Strict mode therefore still refuses plugin steps.
-/// #129 resolved the output-typing half only; this pins the remaining gap.
+/// A plugin declaring input, output, and confidence -- a complete contract.
+fn complete_echo_entry(plugin: &str, handler: &str) -> PluginEntry {
+    let mut entry = typed_echo_entry(plugin, handler, string_array());
+    entry.env.insert(
+        "ECHO_INPUT_SCHEMA".into(),
+        EnvValue::Literal(serde_json::to_string(&ValueSchema::String).unwrap()),
+    );
+    entry
+        .env
+        .insert("ECHO_CONFIDENCE".into(), EnvValue::Literal("always".into()));
+    entry
+}
+
+/// #122: once a plugin declares input, output, and confidence it satisfies the
+/// same strict-mode contract gate as a built-in handler.
+#[tokio::test]
+async fn a_complete_plugin_contract_passes_strict_mode() {
+    let mut registry = HandlerRegistry::new();
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::new("sink::absorb")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never),
+        |input| async move { Ok(input) },
+    );
+    let entries = vec![complete_echo_entry("typed", "echo::typed")];
+    register_plugins(&mut registry, &entries).await.unwrap();
+
+    let metadata = registry.get_metadata("echo::typed").unwrap();
+    assert_eq!(metadata.input_schema, Some(ValueSchema::String));
+    assert_eq!(metadata.confidence, Some(ConfidenceCapability::Always));
+
+    let pipeline = for_each_pipeline("echo::typed", "line");
+    let result = compile_pipeline(&pipeline, &registry, CompileOptions::strict());
+    assert!(
+        !has_missing_contract(&result),
+        "a complete plugin contract must satisfy strict mode, got {:?}",
+        result.diagnostics()
+    );
+}
+
+/// A plugin that declares only its output shape cannot satisfy the separate
+/// `has_complete_contract` gate, which also wants an input schema and a
+/// confidence capability. Strict mode therefore still refuses such plugin
+/// steps; declaring all three passes (see
+/// `a_complete_plugin_contract_passes_strict_mode`).
 #[tokio::test]
 async fn strict_mode_still_rejects_a_plugin_step_for_its_incomplete_contract() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     let entries = vec![typed_echo_entry("typed", "echo::typed", string_array())];
     register_plugins(&mut registry, &entries).await.unwrap();
 

@@ -10,15 +10,18 @@ fn test_registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
 
     // Echo handler: returns args.msg as output value (used for template expansion tests)
-    reg.handler_value("echo_msg", |input: Value| async move {
-        let msg = input
-            .get("args")
-            .and_then(|a| a.get("msg"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        Ok::<Value, CruxErr>(Value::String(msg))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("echo_msg"),
+        |input: Value| async move {
+            let msg = input
+                .get("args")
+                .and_then(|a| a.get("msg"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Ok::<Value, CruxErr>(Value::String(msg))
+        },
+    );
 
     // Uses `handler` (not `handler_value`) so that a real confidence score of 0.85
     // is emitted, making `{{ steps.analyze.confidence }}` resolvable in routing tests.
@@ -29,39 +32,67 @@ fn test_registry() -> Arc<HandlerRegistry> {
         ))
     });
 
-    reg.handler_value("normalize", |v: Value| async move {
-        let s = v.as_str().unwrap_or("unknown");
-        Ok(Value::String(s.to_uppercase()))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("normalize"),
+        |v: Value| async move {
+            let s = v.as_str().unwrap_or("unknown");
+            Ok(Value::String(s.to_uppercase()))
+        },
+    );
 
-    reg.handler_value("enrich", |v: Value| async move {
-        let s = v.as_str().unwrap_or("");
-        Ok(Value::String(format!("{s}_enriched")))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("enrich"),
+        |v: Value| async move {
+            let s = v.as_str().unwrap_or("");
+            Ok(Value::String(format!("{s}_enriched")))
+        },
+    );
 
-    reg.handler_value("validate", |v: Value| async move { Ok(v) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("validate"),
+        |v: Value| async move { Ok(v) },
+    );
 
-    reg.handler_value("web_search", |_v: Value| async { Ok(json!("web_result")) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("web_search"),
+        |_v: Value| async { Ok(json!("web_result")) },
+    );
 
-    reg.handler_value("local_cache", |_v: Value| async {
-        Ok(json!("cache_result"))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("local_cache"),
+        |_v: Value| async { Ok(json!("cache_result")) },
+    );
 
-    reg.handler_value("database", |_v: Value| async { Ok(json!("db_result")) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("database"),
+        |_v: Value| async { Ok(json!("db_result")) },
+    );
 
-    reg.handler_value("fallback", |_v: Value| async { Ok(json!("fallback_out")) });
-    reg.handler_value("standard", |_v: Value| async { Ok(json!("standard_out")) });
-    reg.handler_value("fast_path", |_v: Value| async { Ok(json!("fast_out")) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("fallback"),
+        |_v: Value| async { Ok(json!("fallback_out")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("standard"),
+        |_v: Value| async { Ok(json!("standard_out")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("fast_path"),
+        |_v: Value| async { Ok(json!("fast_out")) },
+    );
 
-    reg.handler_value("conservative", |_v: Value| async {
-        Ok(json!({ "strategy": "conservative", "score": 0.6 }))
-    });
-    reg.handler_value("aggressive", |_v: Value| async {
-        Ok(json!({ "strategy": "aggressive", "score": 0.9 }))
-    });
-    reg.handler_value("balanced", |_v: Value| async {
-        Ok(json!({ "strategy": "balanced", "score": 0.75 }))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("conservative"),
+        |_v: Value| async { Ok(json!({ "strategy": "conservative", "score": 0.6 })) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("aggressive"),
+        |_v: Value| async { Ok(json!({ "strategy": "aggressive", "score": 0.9 })) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("balanced"),
+        |_v: Value| async { Ok(json!({ "strategy": "balanced", "score": 0.75 })) },
+    );
 
     Arc::new(reg)
 }
@@ -334,8 +365,9 @@ steps:
 }
 
 #[tokio::test]
-async fn args_unknown_template_preserved() {
-    // An unresolvable `{{ steps.missing.output }}` should not crash — string preserved
+async fn args_unknown_template_is_rejected_at_compile_time() {
+    // An unresolvable `{{ steps.missing.output }}` is a compilation error.
+    // The legacy executor used to preserve it as a literal string.
     let yaml = r#"
 pipeline: unknown_ref_test
 steps:
@@ -347,8 +379,11 @@ steps:
     let pipeline = load(yaml).unwrap();
     let runner = Runner::new(test_registry());
     let crux = runner.run(&pipeline, json!(null)).await;
-    // Should still run; unknown ref preserved as literal string
-    assert_eq!(crux.value().unwrap(), &json!("{{ steps.missing.output }}"));
+    let error = crux.value().unwrap_err();
+    assert!(
+        error.to_string().contains("unknown step"),
+        "expected unknown step error, got: {error}"
+    );
 }
 
 #[tokio::test]

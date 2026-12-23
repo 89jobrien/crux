@@ -21,10 +21,7 @@ async fn invoke(
     registry: &HandlerRegistry,
     input: serde_json::Value,
 ) -> Result<HandlerOutput, Box<dyn std::error::Error + Send + Sync>> {
-    let handler = registry
-        .get_handler("llm::extract")
-        .expect("llm::extract handler must be registered");
-    Ok(handler(input).await.outcome?)
+    Ok(registry.execute("llm::extract", input).await.outcome?)
 }
 
 #[tokio::test]
@@ -132,11 +129,7 @@ async fn classify_ci_failure_is_wired() {
         }
     });
 
-    let handler = registry
-        .get_handler("llm::extract")
-        .expect("llm::extract handler must be registered");
-
-    let result = handler(input).await;
+    let result = registry.execute("llm::extract", input).await;
     if let Err(e) = result.outcome {
         let msg = e.to_string();
         assert!(
@@ -284,11 +277,8 @@ async fn unknown_function_returns_error() {
         "input": { "text": "hello" }
     });
 
-    let handler = registry
-        .get_handler("llm::extract")
-        .expect("llm::extract handler must be registered");
-
-    let err = handler(input)
+    let err = registry
+        .execute("llm::extract", input)
         .await
         .outcome
         .expect_err("unknown function should return an error");

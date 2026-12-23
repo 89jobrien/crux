@@ -612,7 +612,7 @@ steps:
         .unwrap();
     let runner = Runner::new(Arc::clone(&registry));
 
-    let existing = runner.run_unchecked(&pipeline, json!({"seed": true})).await;
+    let existing = runner.run(&pipeline, json!({"seed": true})).await;
     let typed = runner.run_compiled(&compiled, json!({"seed": true})).await;
 
     assert_eq!(typed.value().unwrap(), existing.value().unwrap());

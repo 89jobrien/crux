@@ -1,6 +1,9 @@
 //! Handlers for orphaned worktree detection and branch cleanup planning.
 
-use crux_script::{HandlerMetadata, HandlerOutput, HandlerRegistry, RiskLevel};
+use crux_script::{
+    ConfidenceCapability, HandlerMetadata, HandlerOutput, HandlerRegistry, ObjectSchema, RiskLevel,
+    ValueSchema,
+};
 use serde_json::{Value, json};
 
 use crate::handlers;
@@ -20,6 +23,23 @@ fn register_detect_orphaned_worktrees(registry: &mut HandlerRegistry) {
     registry.handler_value_with_metadata(
         HandlerMetadata::new(handlers::TRIAGE_DETECT_ORPHANED_WORKTREES)
             .describe("Identify worktrees not on main or develop from git worktree list output.")
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new().required(
+                    "orphaned_worktrees",
+                    ValueSchema::array(ValueSchema::object(
+                        ObjectSchema::new()
+                            .required("path", ValueSchema::String)
+                            .required(
+                                "branch",
+                                ValueSchema::Union {
+                                    variants: vec![ValueSchema::String, ValueSchema::Null],
+                                },
+                            ),
+                    )),
+                ),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Low)
             .deterministic(true),
         |input: Value| async move {
@@ -54,41 +74,43 @@ fn register_detect_orphaned_worktrees(registry: &mut HandlerRegistry) {
 }
 
 fn register_build_cleanup_plan(registry: &mut HandlerRegistry) {
-    registry.register_metadata(
-        HandlerMetadata::new(handlers::TRIAGE_BUILD_CLEANUP_PLAN)
-            .describe(
-                "Build a cleanup confidence score from merged branch and orphaned worktree counts.",
-            )
-            .risk(RiskLevel::Low)
-            .deterministic(true),
-    );
-    registry.handler(
-        handlers::TRIAGE_BUILD_CLEANUP_PLAN,
-        |input: Value| async move {
-            let branches = input
-                .get("branches")
-                .and_then(|v| v.as_array())
-                .map(|a| a.len())
-                .unwrap_or(0);
-            let orphans = input
-                .get("orphaned_worktrees")
-                .and_then(|v| v.as_array())
-                .map(|a| a.len())
-                .unwrap_or(0);
+    let metadata = HandlerMetadata::new(handlers::TRIAGE_BUILD_CLEANUP_PLAN)
+        .describe(
+            "Build a cleanup confidence score from merged branch and orphaned worktree counts.",
+        )
+        .input_schema(ValueSchema::Dynamic)
+        .output_schema(ValueSchema::object(
+            ObjectSchema::new()
+                .required("merged_branch_count", ValueSchema::Integer)
+                .required("orphan_count", ValueSchema::Integer),
+        ))
+        .confidence(ConfidenceCapability::Always)
+        .risk(RiskLevel::Low)
+        .deterministic(true);
+    registry.handler_with_metadata(metadata, |input: Value| async move {
+        let branches = input
+            .get("branches")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let orphans = input
+            .get("orphaned_worktrees")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
 
-            // confidence high = safe to auto-clean, low = needs manual review
-            let confidence: f32 = if orphans > 0 {
-                CONFIDENCE_ORPHANED_WORKTREES
-            } else if branches > MANY_BRANCHES_THRESHOLD {
-                CONFIDENCE_MANY_BRANCHES
-            } else {
-                CONFIDENCE_CLEAN_STATE
-            };
+        // confidence high = safe to auto-clean, low = needs manual review
+        let confidence: f32 = if orphans > 0 {
+            CONFIDENCE_ORPHANED_WORKTREES
+        } else if branches > MANY_BRANCHES_THRESHOLD {
+            CONFIDENCE_MANY_BRANCHES
+        } else {
+            CONFIDENCE_CLEAN_STATE
+        };
 
-            Ok(HandlerOutput::with_confidence(
-                json!({"merged_branch_count": branches, "orphan_count": orphans}),
-                confidence,
-            ))
-        },
-    );
+        Ok(HandlerOutput::with_confidence(
+            json!({"merged_branch_count": branches, "orphan_count": orphans}),
+            confidence,
+        ))
+    });
 }

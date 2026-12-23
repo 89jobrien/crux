@@ -97,7 +97,7 @@ steps:
         .filter_map(|s| {
             if let StepDef::Step(n) = s {
                 let name = n.handler.clone().unwrap_or_else(|| n.step.clone());
-                if reg.get_handler(&name).is_none() {
+                if reg.get_metadata(&name).is_none() {
                     return Some(name);
                 }
             }

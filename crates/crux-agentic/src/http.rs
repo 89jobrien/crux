@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use crux_runtime::prelude::CruxErr;
 use crux_script::{
-    ArgSchema, ArgType, Capability, HandlerMetadata, HandlerRegistry, RiskLevel, SideEffect,
+    ArgSchema, ArgType, Capability, ConfidenceCapability, HandlerMetadata, HandlerRegistry,
+    ObjectSchema, RiskLevel, SideEffect, ValueSchema,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -62,6 +63,17 @@ pub fn register(registry: &mut HandlerRegistry) {
                     .optional("max_response_bytes", ArgType::Integer)
                     .optional("timeout_ms", ArgType::Integer),
             )
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::object(
+                ObjectSchema::new()
+                    .required("status", ValueSchema::Integer)
+                    .required(
+                        "headers",
+                        ValueSchema::object(ObjectSchema::new().additional(ValueSchema::String)),
+                    )
+                    .required("body", ValueSchema::String),
+            ))
+            .confidence(ConfidenceCapability::Never)
             .risk(RiskLevel::Medium)
             .side_effects(vec![SideEffect::Network])
             .capabilities(vec![Capability::Network])
@@ -204,4 +216,27 @@ fn is_private_address(address: IpAddr) -> bool {
 
 fn failure(message: impl Into<String>) -> CruxErr {
     CruxErr::step_failed(HTTP_REQUEST, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_http_handler_declares_a_complete_contract() {
+        let mut registry = HandlerRegistry::new();
+        register(&mut registry);
+
+        let incomplete: Vec<_> = registry
+            .handler_metadata()
+            .into_iter()
+            .filter(|metadata| !metadata.has_complete_contract())
+            .map(|metadata| metadata.name.clone())
+            .collect();
+
+        assert!(
+            incomplete.is_empty(),
+            "handlers missing a typed contract: {incomplete:?}"
+        );
+    }
 }

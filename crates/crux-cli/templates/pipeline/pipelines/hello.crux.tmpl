@@ -1,0 +1,9 @@
+pipeline: hello
+# A minimal pipeline that runs with the built-in handlers:
+#   crux run pipelines/hello.crux
+steps:
+  - step: greet
+    handler: json::merge
+    args:
+      with:
+        message: hello from Crux

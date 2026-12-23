@@ -4,6 +4,7 @@
 
 ## Pipelines
 
+- [Scaffolding a project](pipelines/00-init.md)
 - [Your first pipeline](pipelines/01-first-pipeline.md)
 - [Handlers](pipelines/02-handlers.md)
 - [Combinators](pipelines/03-combinators.md)

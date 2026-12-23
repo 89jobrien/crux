@@ -1,4 +1,6 @@
 pipeline: review_gate
+input_schema:
+  type: dynamic
 # Lightweight review gate. Normalizes findings from multiple sources,
 # applies severity, computes a score, and decides approve vs block.
 budget: { calls: 12 }
@@ -31,7 +33,7 @@ steps:
         # 0.0-1.0 clean-line fraction
 
   - speculate: verdict
-    mode: pick_best
+    mode: first_ok
     arms:
       - step: approve
         handler: review::approve

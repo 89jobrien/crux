@@ -1,4 +1,6 @@
 pipeline: enrich_related
+input_schema:
+  type: dynamic
 # Input: { function: "SuggestRelated", input: { name, description, category, all_projects } }
 # Output: { related: ["...", "...", "..."] }
 budget: { calls: 2 }

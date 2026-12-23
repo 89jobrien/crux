@@ -1,4 +1,6 @@
 pipeline: obfsck_audit
+input_schema:
+  type: dynamic
 # Secret-scan all staged files with obfsck, then speculate on the best
 # remediation for each finding. Partial failures (one file errors out)
 # are recovered with Recovery::Substitute so the audit continues.

@@ -19,12 +19,15 @@ steps:
 
     let pipeline = load(yaml).unwrap();
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("echo_both", |input: Value| async move {
-        // Non-object inputs are wrapped: { "args": { "cmd": "ls" }, "input": <original> }
-        let cmd = input["args"]["cmd"].as_str().unwrap_or("").to_string();
-        let original = input["input"].clone();
-        Ok(json!({ "cmd": cmd, "original": original }))
-    });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("echo_both"),
+        |input: Value| async move {
+            // Non-object inputs are wrapped: { "args": { "cmd": "ls" }, "input": <original> }
+            let cmd = input["args"]["cmd"].as_str().unwrap_or("").to_string();
+            let original = input["input"].clone();
+            Ok(json!({ "cmd": cmd, "original": original }))
+        },
+    );
 
     let runner = Runner::new(Arc::new(registry));
     // Pass a scalar string as input — not a JSON object
@@ -53,11 +56,14 @@ steps:
 
     let pipeline = load(yaml).unwrap();
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("echo_args", |input: Value| async move {
-        // Should receive { "args": { "cmd": "echo hello", "cwd": "/tmp" } }
-        let cmd = input["args"]["cmd"].as_str().unwrap_or("").to_string();
-        Ok(json!({ "received_cmd": cmd }))
-    });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("echo_args"),
+        |input: Value| async move {
+            // Should receive { "args": { "cmd": "echo hello", "cwd": "/tmp" } }
+            let cmd = input["args"]["cmd"].as_str().unwrap_or("").to_string();
+            Ok(json!({ "received_cmd": cmd }))
+        },
+    );
 
     let runner = Runner::new(Arc::new(registry));
     let crux = runner.run(&pipeline, json!(null)).await;

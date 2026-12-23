@@ -1,4 +1,6 @@
 pipeline: enrich_describe
+input_schema:
+  type: dynamic
 # Input: { function: "DescribeProject", input: { name, language, readme, commits } }
 # Output: { description: "..." }
 budget: { calls: 2 }

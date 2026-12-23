@@ -778,6 +778,18 @@ impl HandlerMetadata {
         self.input_schema.is_some() && self.output_schema.is_some() && self.confidence.is_some()
     }
 
+    /// Metadata for a handler with no typed contract.
+    ///
+    /// Declares `Dynamic` input and output plus `Never` confidence: a complete
+    /// contract that promises nothing about structure. Use it for adapters
+    /// whose shape is only known at runtime.
+    pub fn dynamic(name: impl Into<String>) -> Self {
+        Self::new(name)
+            .input_schema(ValueSchema::Dynamic)
+            .output_schema(ValueSchema::Dynamic)
+            .confidence(ConfidenceCapability::Never)
+    }
+
     /// Classifies the handler's execution risk.
     pub fn risk(mut self, risk: RiskLevel) -> Self {
         self.risk = risk;

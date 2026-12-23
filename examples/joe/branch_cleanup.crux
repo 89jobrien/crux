@@ -1,4 +1,6 @@
 pipeline: branch_cleanup
+input_schema:
+  type: dynamic
 # Find merged branches, prune local and remote refs, flag orphaned worktrees.
 input:
   base_branch: "main"

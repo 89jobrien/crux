@@ -1,4 +1,6 @@
 pipeline: todo_issue_sync
+input_schema:
+  type: dynamic
 # Scan TODO/FIXME comments in source, match against GitHub issues, and
 # create missing issues for untracked items.
 budget: { calls: 12, tokens: 8000 }

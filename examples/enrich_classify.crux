@@ -1,4 +1,6 @@
 pipeline: enrich_classify
+input_schema:
+  type: dynamic
 # Input: { function: "ClassifyProject", input: { name, description, language, topics, commits } }
 # Output: { category: "...", confidence: 0.0 }
 budget: { calls: 2 }

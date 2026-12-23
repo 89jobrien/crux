@@ -1,4 +1,6 @@
 pipeline: release_pipeline
+input_schema:
+  type: dynamic
 # Rust workspace release pipeline. Validates, bumps version, cross-compiles,
 # verifies binary architecture, tags, and publishes. Mirrors the pattern
 # from minibox/crux/doob release.yml workflows.

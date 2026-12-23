@@ -1,4 +1,6 @@
 pipeline: crate_refactor
+input_schema:
+  type: dynamic
 # Assist a Rust workspace refactor. Gather all diagnostic signal in parallel,
 # then speculate on the best structural strategy. The winning strategy is
 # validated before any changes land.
@@ -37,7 +39,7 @@ steps:
         # scan for domain crates importing adapter crates (hexagonal violation)
 
   - speculate: strategy
-    mode: pick_best
+    mode: first_ok
     arms:
       - step: extract_trait_port
         handler: llm::invoke

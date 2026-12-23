@@ -248,7 +248,7 @@ Set `client:` in a pipeline to pin a specific BAML client; see
 
 ## Known Gaps
 
-<!-- TODO(docs): Document llm::stream, SQLite, task, remaining review, and triage handlers. -->
+<!-- TODO(docs #145): Document llm::stream, SQLite, task, remaining review, and triage handlers. Their arguments are in the generated handler catalog (docs/handler-catalog.md); the curated prose is still missing. -->
 
 | Area                  | Gap                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
