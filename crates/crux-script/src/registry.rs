@@ -61,15 +61,16 @@ impl StepRunner for ClosureStepRunner {
 
 fn legacy_handler_input(invocation: StepInvocation) -> Value {
     let (input, args) = invocation.into_parts();
+    // Mirrors the legacy executor's `merge_expanded_args`: an absent
+    // argument list leaves the upstream value untouched, including scalars.
     match input {
         Value::Object(mut object) => {
-            // No declarative arguments means no `args` key: injecting a null
-            // would change the upstream value handlers observe.
             if !args.is_null() {
                 object.insert("args".to_string(), args);
             }
             Value::Object(object)
         }
+        input if args.is_null() => input,
         input => serde_json::json!({ "input": input, "args": args }),
     }
 }
@@ -510,14 +511,6 @@ impl HandlerRegistry {
         let contextual_runner: BoxContextualAgentRunner =
             Arc::new(move |_ctx, value| Box::pin(f(value)));
         self.register_agent(metadata, runner, contextual_runner)
-    }
-
-    /// Look up a handler by name.
-    ///
-    /// Internal to the legacy execution path; external callers use
-    /// [`execute`](Self::execute) or the [`StepRunner`] API.
-    pub(crate) fn get_handler(&self, name: &str) -> Option<&BoxHandler> {
-        self.handlers.get(name)
     }
 
     /// Execute one registered handler by name with the given upstream value.

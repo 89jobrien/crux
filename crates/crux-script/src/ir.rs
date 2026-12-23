@@ -58,14 +58,14 @@ pub(crate) struct TypedLoopBindings {
     pub(crate) item: Option<TypedLoopBinding>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct RuntimeScopeFrame {
     names: HashMap<String, BindingId>,
     values: HashMap<BindingId, Value>,
 }
 
 /// Lexical runtime frames keyed by compiler-assigned binding IDs.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct RuntimeScopes {
     frames: Vec<RuntimeScopeFrame>,
 }
@@ -565,16 +565,6 @@ impl TypedPipeline {
     /// Return the number of compiled top-level steps.
     pub fn step_count(&self) -> usize {
         self.steps.len()
-    }
-
-    /// Whether every top-level step can run through the typed executor.
-    ///
-    /// Combinator nodes are typed but still execute through the legacy path,
-    /// which passes raw values to closure handlers instead of `StepInvocation`.
-    pub(crate) fn supports_simple_execution(&self) -> bool {
-        self.steps
-            .iter()
-            .all(|step| matches!(step.kind, TypedStepKind::Handler(_)))
     }
 
     pub(crate) fn prefix_is_confidence_dependent(&self, length: usize) -> bool {

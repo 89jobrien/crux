@@ -362,10 +362,18 @@ steps:
 "#;
     let previous_pipeline = load(previous_yaml).unwrap();
     let current_pipeline = load(current_yaml).unwrap();
-    let runner = Runner::new(registry());
+    let registry = registry();
+    let runner = Runner::new(Arc::clone(&registry));
     let previous = runner.run(&previous_pipeline, json!({})).await;
+    let compiled = crux_script::compile_pipeline(
+        &current_pipeline,
+        &registry,
+        crux_script::CompileOptions::permissive(),
+    )
+    .into_artifact()
+    .expect("current pipeline compiles");
     let replayed = runner
-        .run_with_replay(&current_pipeline, json!({}), &previous, ReplayMode::Strict)
+        .run_compiled_with_replay(&compiled, json!({}), &previous, ReplayMode::Strict)
         .await;
 
     assert!(matches!(

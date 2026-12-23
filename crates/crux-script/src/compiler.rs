@@ -25,6 +25,19 @@ struct StepBinding {
     index: usize,
     output: ValueSchema,
     confidence: ConfidenceCapability,
+    /// Arm name -> arm output, populated only for `join_all` groups.
+    members: BTreeMap<String, ValueSchema>,
+}
+
+/// Addressable member schemas of a compiled step: one entry per `join_all` arm.
+fn step_members(kind: &TypedStepKind) -> BTreeMap<String, ValueSchema> {
+    match kind {
+        TypedStepKind::JoinAll { arms, .. } => arms
+            .iter()
+            .map(|arm| (arm.node.label().to_string(), arm.output_schema.clone()))
+            .collect(),
+        _ => BTreeMap::new(),
+    }
 }
 
 struct ReferenceScope<'a> {
@@ -357,6 +370,7 @@ pub fn compile_pipeline(
                     index,
                     output: compiled.output_schema.clone(),
                     confidence: compiled.confidence,
+                    members: step_members(&compiled.kind),
                 },
             );
             steps.push(compiled);
@@ -1204,6 +1218,7 @@ fn compile_nested_steps(
                 index: base_index + offset,
                 output: typed.output_schema.clone(),
                 confidence: typed.confidence,
+                members: step_members(&typed.kind),
             },
         );
         steps.push(typed);
@@ -1903,6 +1918,27 @@ fn resolve_reference_schema(
         };
         if binding.index >= current_step {
             return Err(ExprError::ForwardReference(path.to_string()));
+        }
+        // `steps.<group>.<arm>.<tail>` addresses one arm of a join_all group,
+        // mirroring the runtime expression evaluator.
+        if subpath.is_some() && !matches!(field, "output" | "confidence") {
+            if binding.members.is_empty() {
+                return Err(ExprError::UnknownPath(path.to_string()));
+            }
+            let Some(member) = binding.members.get(field) else {
+                return Err(ExprError::UnknownArm {
+                    group: name.to_string(),
+                    arm: field.to_string(),
+                });
+            };
+            let tail = subpath.unwrap_or_default();
+            let tail = tail.strip_prefix("output").unwrap_or(tail);
+            let tail = tail.strip_prefix('.').unwrap_or(tail);
+            return if tail.is_empty() {
+                Ok(member.clone())
+            } else {
+                schema_at_path(member, tail, path)
+            };
         }
         return match (field, subpath) {
             ("output", None) => Ok(binding.output.clone()),

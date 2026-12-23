@@ -1,18 +1,15 @@
 //! Validation, execution, replay, and control-flow interpretation for pipelines.
 
 /// Pipeline runner — interprets a parsed YAML pipeline against CruxCtx + HandlerRegistry.
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crux_runtime::prelude::*;
 use crux_schema::crux_value::Crux;
 use crux_types::budget::{Budget, HandlerUsage, UsdAmount};
 use crux_types::error::CruxErr;
-use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::Metering;
-use crate::expr::IterFrame;
 use crate::expr::{ExprContext, ExprError, StepResult};
 use crate::ir::{
     RuntimeScopes, TypedHandlerStep, TypedPipeline, TypedRecoveryStep, TypedStep, TypedStepKind,
@@ -20,8 +17,7 @@ use crate::ir::{
 use crate::registry::HandlerRegistry;
 use crate::schema::{
     BudgetDef, DEFAULT_MAX_CONCURRENCY, DelegateNode, ExpectDef, ForEachNode, JoinAllNode,
-    OnErrorDef, PipeNode, PipelineDef, PollNode, RepeatNode, RouteNode, SpeculateMode,
-    SpeculateNode, StepDef, StepNode, TargetDef, WhileNode,
+    PipeNode, PipelineDef, RouteNode, SpeculateMode, SpeculateNode,
 };
 
 /// Executes parsed pipelines against a handler registry.
@@ -57,32 +53,10 @@ impl Runner {
             }
         }
         let diagnostics = compilation.diagnostics().to_vec();
-        let compilation_ok = compilation.is_ok();
-        if let Some(compiled) = compilation.into_artifact() {
-            if compiled.supports_simple_execution() && compiled.step_count() == pipeline.steps.len()
-            {
-                return self.run_compiled(&compiled, input).await;
-            }
-            return self
-                .run_core(pipeline, input, None, ReplayMode::Strict)
-                .await;
+        match compilation.into_artifact() {
+            Some(compiled) => self.run_compiled(&compiled, input).await,
+            None => compilation_failure(&pipeline.pipeline, &diagnostics),
         }
-        let has_unknown_executor = diagnostics.iter().any(|diagnostic| {
-            matches!(
-                diagnostic.code,
-                crate::ValidationCode::UnknownHandler | crate::ValidationCode::UnknownAgent
-            )
-        });
-        let only_legacy_reference_errors = diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.severity == crate::validator::DiagnosticSeverity::Error)
-            .all(|diagnostic| diagnostic.code == crate::ValidationCode::UnknownReference);
-        if (compilation_ok || only_legacy_reference_errors) && !has_unknown_executor {
-            return self
-                .run_core(pipeline, input, None, ReplayMode::Strict)
-                .await;
-        }
-        compilation_failure(&pipeline.pipeline, &diagnostics)
     }
 
     /// Execute a pipeline whose handlers were resolved during compilation.
@@ -201,685 +175,6 @@ impl Runner {
             .execute_typed_steps(&mut ctx, steps, input, &mut expr_ctx, &mut scopes)
             .await;
         ctx.finalize(result)
-    }
-
-    /// Run a pipeline with replay from a previous trace.
-    ///
-    /// Steps whose name + input hash match the previous trace are served from
-    /// cache instead of re-executing. `mode` controls matching strictness.
-    pub async fn run_with_replay(
-        &self,
-        pipeline: &PipelineDef,
-        input: Value,
-        previous: &Crux<Value>,
-        mode: ReplayMode,
-    ) -> Crux<Value> {
-        if let Some(crux) = self.compile_or_fail(pipeline) {
-            return crux;
-        }
-        self.run_core(pipeline, input, Some(previous), mode).await
-    }
-
-    /// Compile through the compatibility validation view, preserving raw replay execution.
-    fn compile_or_fail(&self, pipeline: &PipelineDef) -> Option<Crux<Value>> {
-        let report = crate::validator::validate_pipeline(pipeline, &self.registry);
-        for diag in &report.diagnostics {
-            if diag.severity == crate::validator::DiagnosticSeverity::Warning {
-                eprintln!("[crux] warning: {}: {}", diag.location, diag.message);
-            }
-        }
-        if !report.is_ok() {
-            let errors: Vec<String> = report
-                .diagnostics
-                .iter()
-                .filter(|d| d.severity == crate::validator::DiagnosticSeverity::Error)
-                .map(|d| format!("{}: {}", d.location, d.message))
-                .collect();
-            let ctx = CruxCtx::new(&pipeline.pipeline);
-            let err = CruxErr::step_failed(
-                &pipeline.pipeline,
-                format!("pipeline validation failed:\n{}", errors.join("\n")),
-            );
-            return Some(ctx.finalize(Err(err)));
-        }
-        None
-    }
-
-    /// Run a single Cruxfile target with the given name and optional budget override.
-    pub async fn run_target(
-        &self,
-        target: &TargetDef,
-        name: &str,
-        budget_override: Option<&BudgetDef>,
-    ) -> Crux<Value> {
-        let mut ctx = CruxCtx::new(name);
-
-        if let Some(budget_def) = budget_override.or(target.budget.as_ref()) {
-            match budget_from_def(budget_def) {
-                Ok(budget) => ctx.set_budget(budget),
-                Err(error) => return ctx.finalize(Err(error)),
-            }
-        }
-
-        let empty_vars = IndexMap::new();
-        let result = self
-            .execute_steps(&mut ctx, &target.steps, Value::Null, &empty_vars)
-            .await;
-        ctx.finalize(result)
-    }
-
-    async fn run_core(
-        &self,
-        pipeline: &PipelineDef,
-        input: Value,
-        previous: Option<&Crux<Value>>,
-        mode: ReplayMode,
-    ) -> Crux<Value> {
-        let mut ctx = CruxCtx::new(&pipeline.pipeline);
-
-        if let Some(budget_def) = &pipeline.budget {
-            match budget_from_def(budget_def) {
-                Ok(budget) => ctx.set_budget(budget),
-                Err(error) => return ctx.finalize(Err(error)),
-            }
-        }
-
-        if let Some(prev) = previous {
-            ctx.set_replay_mode(mode);
-            ctx.replay_from(prev);
-        }
-
-        let empty_vars = IndexMap::new();
-        let vars = pipeline.vars.as_ref().unwrap_or(&empty_vars);
-        let result = self
-            .execute_steps(&mut ctx, &pipeline.steps, input, vars)
-            .await;
-        ctx.finalize(result)
-    }
-
-    async fn execute_steps(
-        &self,
-        ctx: &mut CruxCtx,
-        steps: &[StepDef],
-        input: Value,
-        vars: &IndexMap<String, Value>,
-    ) -> Result<Value, CruxErr> {
-        let mut expr_ctx = ExprContext::new(input.clone());
-
-        // Resolve vars: (#85) once, up front, in declaration order so a var may
-        // reference input.* or an earlier-declared var. Steps see the fully
-        // resolved map via `{{ vars.NAME }}`.
-        for (name, raw) in vars {
-            let resolved = expand_args(raw.clone(), &expr_ctx);
-            expr_ctx.vars.insert(name.clone(), resolved);
-        }
-
-        self.execute_steps_with_ctx(ctx, steps, input, &mut expr_ctx)
-            .await
-    }
-
-    /// Run a list of steps against an already-built `ExprContext`, without creating
-    /// a fresh one or resolving `vars:`. Used both by [`Self::execute_steps`] (the
-    /// top-level pipeline body) and by loop constructs (`poll`, `for_each`, `while`,
-    /// `repeat`) that need their nested `steps:` block to share the outer scope's
-    /// `vars`/`steps` map while adding per-iteration `iter.*` bindings.
-    // Returns a boxed future: this method participates in a recursion cycle
-    // (loop constructs call it, which calls execute_step, which calls back into
-    // loop-construct executors), and `async fn` cannot recurse without indirection.
-    fn execute_steps_with_ctx<'a>(
-        &'a self,
-        ctx: &'a mut CruxCtx,
-        steps: &'a [StepDef],
-        input: Value,
-        expr_ctx: &'a mut ExprContext,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, CruxErr>> + Send + 'a>>
-    {
-        Box::pin(async move {
-            let mut last_output = input;
-
-            for step_def in steps {
-                last_output = self
-                    .execute_step(ctx, step_def, &last_output, expr_ctx)
-                    .await?;
-            }
-
-            Ok(last_output)
-        })
-    }
-
-    async fn execute_step(
-        &self,
-        ctx: &mut CruxCtx,
-        step_def: &StepDef,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        match step_def {
-            StepDef::Step(node) => {
-                self.execute_handler_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::Delegate(node) => {
-                self.execute_delegate_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::Pipe(node) => {
-                self.execute_pipe_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::JoinAll(node) => {
-                self.execute_join_all_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::RouteOnConfidence(node) => {
-                self.execute_route_on_confidence_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::Speculate(node) => {
-                self.execute_speculate_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::Poll(node) => {
-                self.execute_poll_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::ForEach(node) => {
-                self.execute_for_each_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::While(node) => {
-                self.execute_while_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-            StepDef::Repeat(node) => {
-                self.execute_repeat_step(ctx, node, current_input, expr_ctx)
-                    .await
-            }
-        }
-    }
-
-    /// Execute a `while:` node — pre-condition loop (#89). `condition:` is
-    /// checked before each iteration (including the first); the loop runs only
-    /// while it's truthy. Each iteration is a traced sub-step named
-    /// `<while>[<index>]`; `break_if:` can stop the loop early.
-    async fn execute_while_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &WhileNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let label = node.r#while.as_str();
-        let mut last_output = current_input.clone();
-        let mut index: usize = 0;
-
-        loop {
-            let cont = expr_ctx
-                .eval_bool(&node.condition)
-                .map_err(|e| CruxErr::step_failed(label, e.to_string()))?;
-            if !cont {
-                break;
-            }
-
-            let saved_iter = expr_ctx.iter.take();
-            expr_ctx.iter = Some(IterFrame {
-                index,
-                values: std::collections::HashMap::new(),
-            });
-
-            let iter_result = self
-                .execute_steps_with_ctx(ctx, &node.steps, last_output.clone(), expr_ctx)
-                .await;
-            let iter_output = match iter_result {
-                Ok(v) => v,
-                Err(e) => {
-                    expr_ctx.iter = saved_iter;
-                    return Err(e);
-                }
-            };
-
-            let iteration_label = format!("{label}[{index}]");
-            let marker_value = iter_output.clone();
-            if let Err(e) = ctx
-                .step(&iteration_label, move || async move {
-                    Ok::<Value, CruxErr>(marker_value)
-                })
-                .await
-            {
-                expr_ctx.iter = saved_iter;
-                return Err(e);
-            }
-
-            last_output = iter_output;
-            index += 1;
-
-            let should_break = match &node.break_if {
-                Some(expr) => expr_ctx
-                    .eval_bool(expr)
-                    .map_err(|e| CruxErr::step_failed(label, e.to_string()))?,
-                None => false,
-            };
-
-            expr_ctx.iter = saved_iter;
-
-            if should_break {
-                break;
-            }
-        }
-
-        expr_ctx.steps.insert(
-            label.to_string(),
-            StepResult::scalar(last_output.clone(), None),
-        );
-        Ok(last_output)
-    }
-
-    /// Execute a `repeat:` node — fixed-count loop (#89). Runs `steps:` exactly
-    /// `count` times. Each iteration is a traced sub-step named
-    /// `<repeat>[<index>]`; `break_if:` can stop the loop early.
-    async fn execute_repeat_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &RepeatNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let label = node.repeat.as_str();
-        let mut last_output = current_input.clone();
-
-        for index in 0..node.count as usize {
-            let saved_iter = expr_ctx.iter.take();
-            expr_ctx.iter = Some(IterFrame {
-                index,
-                values: std::collections::HashMap::new(),
-            });
-
-            let iter_result = self
-                .execute_steps_with_ctx(ctx, &node.steps, last_output.clone(), expr_ctx)
-                .await;
-            let iter_output = match iter_result {
-                Ok(v) => v,
-                Err(e) => {
-                    expr_ctx.iter = saved_iter;
-                    return Err(e);
-                }
-            };
-
-            let iteration_label = format!("{label}[{index}]");
-            let marker_value = iter_output.clone();
-            if let Err(e) = ctx
-                .step(&iteration_label, move || async move {
-                    Ok::<Value, CruxErr>(marker_value)
-                })
-                .await
-            {
-                expr_ctx.iter = saved_iter;
-                return Err(e);
-            }
-
-            last_output = iter_output;
-
-            let should_break = match &node.break_if {
-                Some(expr) => expr_ctx
-                    .eval_bool(expr)
-                    .map_err(|e| CruxErr::step_failed(label, e.to_string()))?,
-                None => false,
-            };
-
-            expr_ctx.iter = saved_iter;
-
-            if should_break {
-                break;
-            }
-        }
-
-        expr_ctx.steps.insert(
-            label.to_string(),
-            StepResult::scalar(last_output.clone(), None),
-        );
-        Ok(last_output)
-    }
-
-    /// Execute a `for_each:` node — maps `steps:` over each item in `items:` (#84).
-    ///
-    /// `items:` is evaluated once against the outer scope to produce the array.
-    /// Each iteration binds `{{ iter.<as> }}` and `{{ iter.index }}`, runs the
-    /// nested `steps:` block, and records the iteration as a traced sub-step named
-    /// `<for_each>[<index>]`. `break_if:` (evaluated after each iteration) stops
-    /// the loop early.
-    ///
-    /// With `parallel: true`, isolated iteration contexts execute concurrently up
-    /// to `max_concurrency`; their traces are merged in item order afterward.
-    /// Loops with `break_if` remain sequential because later iterations cannot be
-    /// scheduled until the preceding break condition is known.
-    async fn execute_for_each_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &ForEachNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        if node.parallel && node.break_if.is_none() {
-            return self
-                .execute_parallel_for_each_step(ctx, node, current_input, expr_ctx)
-                .await;
-        }
-
-        let label = node.label();
-        let binding = node.binding();
-
-        let items_value = expr_ctx
-            .eval(&node.items)
-            .map_err(|e| CruxErr::step_failed(label, e.to_string()))?;
-        let items = items_value.as_array().cloned().ok_or_else(|| {
-            CruxErr::step_failed(
-                label,
-                format!("items: did not resolve to an array: {items_value}"),
-            )
-        })?;
-
-        let mut last_output = current_input.clone();
-
-        for (index, item) in items.iter().enumerate() {
-            let saved_iter = expr_ctx.iter.take();
-            expr_ctx.iter = Some(IterFrame {
-                index,
-                values: std::collections::HashMap::from([(binding.to_string(), item.clone())]),
-            });
-
-            let iter_result = self
-                .execute_steps_with_ctx(ctx, &node.steps, last_output.clone(), expr_ctx)
-                .await;
-
-            let iter_output = match iter_result {
-                Ok(v) => v,
-                Err(e) => {
-                    expr_ctx.iter = saved_iter;
-                    return Err(e);
-                }
-            };
-
-            let iteration_label = format!("{label}[{index}]");
-            let marker_value = iter_output.clone();
-            if let Err(e) = ctx
-                .step(&iteration_label, move || async move {
-                    Ok::<Value, CruxErr>(marker_value)
-                })
-                .await
-            {
-                expr_ctx.iter = saved_iter;
-                return Err(e);
-            }
-
-            last_output = iter_output;
-
-            let should_break = match &node.break_if {
-                Some(expr) => expr_ctx
-                    .eval_bool(expr)
-                    .map_err(|e| CruxErr::step_failed(label, e.to_string()))?,
-                None => false,
-            };
-
-            expr_ctx.iter = saved_iter;
-
-            if should_break {
-                break;
-            }
-        }
-
-        expr_ctx.steps.insert(
-            label.to_string(),
-            StepResult::scalar(last_output.clone(), None),
-        );
-        Ok(last_output)
-    }
-
-    async fn execute_parallel_for_each_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &ForEachNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let label = node.label().to_string();
-        let binding = node.binding().to_string();
-        let items_value = expr_ctx
-            .eval(&node.items)
-            .map_err(|error| CruxErr::step_failed(&label, error.to_string()))?;
-        let items = items_value.as_array().cloned().ok_or_else(|| {
-            CruxErr::step_failed(
-                &label,
-                format!("items: did not resolve to an array: {items_value}"),
-            )
-        })?;
-        let concurrency = node
-            .max_concurrency
-            .unwrap_or(DEFAULT_MAX_CONCURRENCY)
-            .max(1);
-        let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
-        let mut tasks = tokio::task::JoinSet::new();
-
-        for (index, item) in items.into_iter().enumerate() {
-            let permit = Arc::clone(&semaphore);
-            let runner = Self::new(Arc::clone(&self.registry));
-            let steps = node.steps.clone();
-            let input = current_input.clone();
-            let mut iteration_expr = expr_ctx.clone();
-            let iteration_label = format!("{label}[{index}]");
-            let binding = binding.clone();
-            tasks.spawn(async move {
-                let _permit = permit
-                    .acquire_owned()
-                    .await
-                    .map_err(|error| CruxErr::step_failed(&iteration_label, error.to_string()))?;
-                iteration_expr.iter = Some(IterFrame {
-                    index,
-                    values: std::collections::HashMap::from([(binding, item)]),
-                });
-                let mut iteration_ctx = CruxCtx::new(&iteration_label);
-                let result = runner
-                    .execute_steps_with_ctx(&mut iteration_ctx, &steps, input, &mut iteration_expr)
-                    .await;
-                let result = match result {
-                    Ok(output) => {
-                        let marker = output.clone();
-                        iteration_ctx
-                            .step(&iteration_label, move || async move {
-                                Ok::<Value, CruxErr>(marker)
-                            })
-                            .await?;
-                        Ok(output)
-                    }
-                    Err(error) => Err(error),
-                };
-                Ok::<_, CruxErr>((index, iteration_ctx.finalize(result), iteration_expr.steps))
-            });
-        }
-
-        let mut completed = Vec::new();
-        while let Some(joined) = tasks.join_next().await {
-            let iteration =
-                joined.map_err(|error| CruxErr::step_failed(&label, error.to_string()))??;
-            completed.push(iteration);
-        }
-        completed.sort_by_key(|(index, _, _)| *index);
-
-        let mut last_output = current_input.clone();
-        for (_, trace, iteration_steps) in completed {
-            ctx.append_trace_steps(trace.steps);
-            last_output = trace.value?;
-            expr_ctx.steps.extend(iteration_steps);
-        }
-        expr_ctx
-            .steps
-            .insert(label, StepResult::scalar(last_output.clone(), None));
-        Ok(last_output)
-    }
-
-    /// Execute a `poll:` node — do-while semantics (#83). Runs `steps:` at least
-    /// once, then repeats until `until:` is truthy or `max_attempts` is reached.
-    /// Each iteration's output is recorded as a traced sub-step named
-    /// `<poll>[<index>]` (0-based) so the trace shows exactly how many attempts ran.
-    async fn execute_poll_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &PollNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let mut last_output = current_input.clone();
-        let mut index: u32 = 0;
-
-        loop {
-            let iter_output = self
-                .execute_steps_with_ctx(ctx, &node.steps, last_output.clone(), expr_ctx)
-                .await?;
-
-            // Record the iteration itself as a traced sub-step (#83). The nested
-            // steps above are already individually traced; this marker makes the
-            // iteration boundary visible in the trace.
-            let label = format!("{}[{}]", node.poll, index);
-            let marker_value = iter_output.clone();
-            ctx.step(
-                &label,
-                move || async move { Ok::<Value, CruxErr>(marker_value) },
-            )
-            .await?;
-
-            last_output = iter_output;
-            index += 1;
-
-            let done = expr_ctx
-                .eval_bool(&node.until)
-                .map_err(|e| CruxErr::step_failed(&node.poll, e.to_string()))?;
-            if done {
-                break;
-            }
-            if let Some(max) = node.max_attempts
-                && index >= max
-            {
-                break;
-            }
-            if let Some(ms) = node.interval_ms {
-                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
-            }
-        }
-
-        expr_ctx.steps.insert(
-            node.poll.clone(),
-            StepResult::scalar(last_output.clone(), None),
-        );
-        Ok(last_output)
-    }
-
-    /// Execute a `step:` node — resolves the handler, expands args, runs via `ctx.step()`.
-    async fn execute_handler_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &StepNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let handler_name = node.handler.as_deref().unwrap_or(&node.step);
-        let handler = self
-            .registry
-            .get_handler(handler_name)
-            .ok_or_else(|| {
-                CruxErr::step_failed(&node.step, format!("handler not found: {handler_name}"))
-            })?
-            .clone();
-
-        // Merge static step args into the current input under the "args" key.
-        // Template strings (`{{ input.field }}`, `{{ steps.X.output.field }}`) in
-        // args string values are expanded against the current ExprContext before merge.
-        let input = merge_expanded_args(current_input.clone(), node.args.as_ref(), expr_ctx);
-
-        // Retry-with-backoff (#79): attempt 1 (initial) plus `retry.count` more,
-        // each recorded as its own traced sub-step so replay/inspection can see
-        // exactly which attempts ran and failed.
-        let (max_attempts, delay_ms) = match &node.retry {
-            Some(r) => (r.count + 1, r.delay_ms),
-            None => (1, 0),
-        };
-
-        let mut last_err: Option<CruxErr> = None;
-        let mut success: Option<(Value, Option<f32>)> = None;
-        for attempt in 0..max_attempts {
-            let step_label = if node.retry.is_some() {
-                format!("{}::attempt{}", node.step, attempt + 1)
-            } else {
-                node.step.clone()
-            };
-            match run_step_once(
-                ctx,
-                &step_label,
-                handler.clone(),
-                input.clone(),
-                node.timeout_ms,
-                declared_metering(&self.registry, handler_name),
-            )
-            .await
-            {
-                Ok(ok) => {
-                    success = Some(ok);
-                    break;
-                }
-                Err(e) => {
-                    last_err = Some(e);
-                    if attempt + 1 < max_attempts && delay_ms > 0 {
-                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
-                    }
-                }
-            }
-        }
-
-        let (handler_out, confidence) = match success {
-            Some(ok) => ok,
-            None => {
-                let e = last_err.expect("loop runs at least once, so failure implies an error");
-
-                // on_error (#88): active recovery, tried before falling back to
-                // allow_failure's passive tolerance.
-                if let Some(on_err) = &node.on_error {
-                    match self
-                        .run_on_error(ctx, &node.step, on_err, current_input, expr_ctx)
-                        .await
-                    {
-                        Ok(v) => (v, None),
-                        Err(e2) => {
-                            if node.allow_failure {
-                                let failed_val = failed_allowed_value(&e2);
-                                expr_ctx.steps.insert(
-                                    node.step.clone(),
-                                    StepResult::scalar(failed_val.clone(), None),
-                                );
-                                return Ok(failed_val);
-                            }
-                            return Err(e2);
-                        }
-                    }
-                } else if node.allow_failure {
-                    let failed_val = failed_allowed_value(&e);
-                    expr_ctx.steps.insert(
-                        node.step.clone(),
-                        StepResult::scalar(failed_val.clone(), None),
-                    );
-                    return Ok(failed_val);
-                } else {
-                    return Err(e);
-                }
-            }
-        };
-
-        if let Some(expect) = &node.expect {
-            check_expect(&node.step, &handler_out, expect)?;
-        }
-
-        expr_ctx.steps.insert(
-            node.step.clone(),
-            StepResult::scalar(handler_out.clone(), confidence),
-        );
-        Ok(handler_out)
     }
 
     async fn execute_typed_handler_step(
@@ -1012,50 +307,32 @@ impl Runner {
         expr_ctx: &mut ExprContext,
         scopes: &RuntimeScopes,
     ) -> Result<Value, CruxErr> {
-        let confidence_cells = typed_confidence_cells(stages.len());
-        let usage_cells = typed_usage_cells(stages.len());
-        let mut runtime_stages: Vec<RecoverablePipeStage<'_, Value>> =
-            Vec::with_capacity(stages.len());
-        for ((stage, confidence), usage) in stages
-            .iter()
-            .zip(confidence_cells.iter())
-            .zip(usage_cells.iter())
-        {
+        let mut output = current;
+        let mut confidence = None;
+        for stage in stages {
             let args = evaluate_typed_args(stage.args.as_ref(), expr_ctx, scopes, &step.name)?;
-            let runner = Arc::clone(&stage.runner);
-            let label = stage.node.label();
-            let step_label = format!("{}::{label}", node.pipe);
-            let confidence = Arc::clone(confidence);
-            let usage = Arc::clone(usage);
-            let run = Box::new(move |input| {
-                Box::pin(run_typed_runner_direct(
-                    step_label,
-                    runner,
-                    crate::StepInvocation::new(input, args),
-                    confidence,
-                    usage,
-                )) as BoxFut<Value>
-            });
-            let policy = if stage.node.allow_failure() {
-                PipeFailurePolicy::SubstituteWith(Box::new(|error| {
-                    Ok(failed_allowed_value(&error))
-                }))
-            } else {
-                PipeFailurePolicy::Propagate
-            };
-            runtime_stages.push((label, run, policy));
+            let step_label = format!("{}::{}", node.pipe, stage.node.label());
+            let invocation = crate::StepInvocation::new(output, args);
+            match run_typed_step_once(
+                ctx,
+                &step_label,
+                Arc::clone(&stage.runner),
+                invocation,
+                None,
+            )
+            .await
+            {
+                Ok((value, stage_confidence)) => {
+                    output = value;
+                    confidence = stage_confidence;
+                }
+                Err(error @ CruxErr::StepFailed { .. }) if stage.node.allow_failure() => {
+                    output = failed_allowed_value(&error);
+                    confidence = None;
+                }
+                Err(error) => return Err(error),
+            }
         }
-        let output = ctx
-            .pipe_with_recovery(&node.pipe, current, runtime_stages)
-            .await;
-        record_usage_cells(
-            ctx,
-            stages.iter().map(|stage| stage.node.label()),
-            &usage_cells,
-            output.as_ref().err(),
-        )?;
-        let output = output?;
-        let confidence = confidence_cells.last().and_then(typed_confidence);
         record_typed_result(expr_ctx, &step.name, &output, confidence);
         Ok(output)
     }
@@ -1117,7 +394,22 @@ impl Runner {
             .collect::<Vec<_>>();
         let confidence =
             (!scores.is_empty()).then(|| scores.iter().sum::<f32>() / scores.len() as f32);
-        record_typed_result(expr_ctx, &step.name, &output, confidence);
+        // Expose each arm under the group name so `steps.<group>.<arm>.output`
+        // stays addressable.
+        let members = arms
+            .iter()
+            .map(|arm| arm.node.label())
+            .zip(output.as_array().into_iter().flatten())
+            .map(|(label, value)| (label.to_string(), value.clone()))
+            .collect();
+        expr_ctx.steps.insert(
+            step.name.clone(),
+            StepResult {
+                output: output.clone(),
+                confidence,
+                members,
+            },
+        );
         Ok(output)
     }
 
@@ -1253,11 +545,11 @@ impl Runner {
     ) -> Result<Value, CruxErr> {
         match &step.kind {
             TypedStepKind::ForEach {
+                node,
                 items,
                 bindings,
                 body,
                 break_if,
-                ..
             } => {
                 let values = items
                     .evaluate_scoped(expr_ctx, scopes)
@@ -1270,6 +562,15 @@ impl Runner {
                             "for_each items did not resolve to an array",
                         )
                     })?;
+                // `break_if` forces sequential execution: later iterations
+                // cannot be scheduled before the break condition is known.
+                if node.parallel && break_if.is_none() {
+                    return self
+                        .execute_typed_parallel_iterations(
+                            ctx, step, node, bindings, body, current, values, expr_ctx, scopes,
+                        )
+                        .await;
+                }
                 self.execute_typed_iterations(
                     ctx,
                     step,
@@ -1405,6 +706,88 @@ impl Runner {
         Ok(output)
     }
 
+    /// Run `for_each` iterations concurrently, bounded by `max_concurrency`,
+    /// then merge their traces in item order.
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_typed_parallel_iterations(
+        &self,
+        ctx: &mut CruxCtx,
+        step: &TypedStep,
+        node: &ForEachNode,
+        bindings: &crate::ir::TypedLoopBindings,
+        body: &[TypedStep],
+        input: Value,
+        items: Vec<Value>,
+        expr_ctx: &mut ExprContext,
+        scopes: &RuntimeScopes,
+    ) -> Result<Value, CruxErr> {
+        let concurrency = node
+            .max_concurrency
+            .unwrap_or(DEFAULT_MAX_CONCURRENCY)
+            .max(1);
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(concurrency));
+        let mut tasks = tokio::task::JoinSet::new();
+
+        for (index, item) in items.into_iter().enumerate() {
+            let permit = Arc::clone(&semaphore);
+            let runner = Self::new(Arc::clone(&self.registry));
+            let body = body.to_vec();
+            let bindings = bindings.clone();
+            let input = input.clone();
+            let mut iteration_expr = expr_ctx.clone();
+            let mut iteration_scopes = scopes.clone();
+            let step_name = step.name.clone();
+            tasks.spawn(async move {
+                let _permit = permit
+                    .acquire_owned()
+                    .await
+                    .map_err(|error| CruxErr::step_failed(&step_name, error.to_string()))?;
+                iteration_scopes.push_iteration(&bindings, index, Some(item));
+                let iteration_label = format!("{step_name}[{index}]");
+                let mut iteration_ctx = CruxCtx::new(&iteration_label);
+                let result = runner
+                    .execute_typed_steps(
+                        &mut iteration_ctx,
+                        &body,
+                        input,
+                        &mut iteration_expr,
+                        &mut iteration_scopes,
+                    )
+                    .await;
+                let result = match result {
+                    Ok(output) => {
+                        let marker = output.clone();
+                        iteration_ctx
+                            .step(&iteration_label, move || async move {
+                                Ok::<Value, CruxErr>(marker)
+                            })
+                            .await?;
+                        Ok(output)
+                    }
+                    Err(error) => Err(error),
+                };
+                Ok::<_, CruxErr>((index, iteration_ctx.finalize(result), iteration_expr.steps))
+            });
+        }
+
+        let mut completed = Vec::new();
+        while let Some(joined) = tasks.join_next().await {
+            let iteration =
+                joined.map_err(|error| CruxErr::step_failed(&step.name, error.to_string()))??;
+            completed.push(iteration);
+        }
+        completed.sort_by_key(|(index, _, _)| *index);
+
+        let mut last_output = input;
+        for (_, trace, iteration_steps) in completed {
+            ctx.append_trace_steps(trace.steps);
+            last_output = trace.value?;
+            expr_ctx.steps.extend(iteration_steps);
+        }
+        record_typed_result(expr_ctx, &step.name, &last_output, None);
+        Ok(last_output)
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn execute_typed_iteration(
         &self,
@@ -1534,334 +917,6 @@ impl Runner {
         );
         Ok(output)
     }
-
-    /// Run a step's `on_error:` fallback handler (#88) as a traced sub-step named
-    /// `<step>::on_error`. Static args are expanded against the current `ExprContext`,
-    /// same as a normal step's `args`.
-    async fn run_on_error(
-        &self,
-        ctx: &mut CruxCtx,
-        step_name: &str,
-        on_err: &OnErrorDef,
-        current_input: &Value,
-        expr_ctx: &ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let handler = self
-            .registry
-            .get_handler(&on_err.handler)
-            .ok_or_else(|| {
-                CruxErr::step_failed(
-                    step_name,
-                    format!("on_error handler not found: {}", on_err.handler),
-                )
-            })?
-            .clone();
-
-        let input = merge_expanded_args(current_input.clone(), on_err.args.as_ref(), expr_ctx);
-
-        let label = format!("{step_name}::on_error");
-        let metering = declared_metering(&self.registry, &on_err.handler);
-        run_step_once(ctx, &label, handler, input, None, metering)
-            .await
-            .map(|(value, _)| value)
-    }
-
-    /// Execute a `delegate:` node through the runtime's scoped delegation boundary.
-    async fn execute_delegate_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &DelegateNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let step_name = node.name.as_deref().unwrap_or(&node.delegate);
-        let agent = self.registry.agent_binding(&node.delegate).ok_or_else(|| {
-            CruxErr::step_failed(step_name, format!("agent not found: {}", node.delegate))
-        })?;
-
-        let input = current_input.clone();
-        let budget = node.budget.as_ref().map(budget_from_def).transpose()?;
-        let agent_name = node.delegate.clone();
-        let executor = Arc::clone(&agent.contextual_runner);
-        let output = ctx
-            .delegate_registered(step_name, &agent_name, budget, move |child_ctx| {
-                executor(child_ctx, input)
-            })
-            .await?;
-
-        expr_ctx.steps.insert(
-            step_name.to_string(),
-            StepResult::scalar(output.clone(), None),
-        );
-        Ok(output)
-    }
-
-    /// Execute a `pipe:` node, accounting each sequential stage before the next.
-    async fn execute_pipe_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &PipeNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let mut output = current_input.clone();
-        let mut confidence = None;
-
-        for stage in &node.stages {
-            let handler = self
-                .registry
-                .get_handler(stage.handler_name())
-                .ok_or_else(|| CruxErr::step_failed(stage.handler_name(), "handler not found"))?
-                .clone();
-            let input = merge_expanded_args(output, stage.args(), expr_ctx);
-            let step_name = format!("{}::{}", node.pipe, stage.label());
-            let metering = declared_metering(&self.registry, stage.handler_name());
-            match run_step_once(ctx, &step_name, handler, input, None, metering).await {
-                Ok((value, stage_confidence)) => {
-                    output = value;
-                    confidence = stage_confidence;
-                }
-                Err(error @ CruxErr::StepFailed { .. }) if stage.allow_failure() => {
-                    output = failed_allowed_value(&error);
-                    confidence = None;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-
-        expr_ctx.steps.insert(
-            node.pipe.clone(),
-            StepResult::scalar(output.clone(), confidence),
-        );
-        Ok(output)
-    }
-
-    /// Execute a `join_all:` node — fans out arms concurrently via `ctx.join_all()`.
-    async fn execute_join_all_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &JoinAllNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let confidence_cells: Vec<Arc<Mutex<Option<f32>>>> = node
-            .arms
-            .iter()
-            .map(|_| Arc::new(Mutex::new(None)))
-            .collect();
-        let usage_cells: Vec<UsageCell> = node
-            .arms
-            .iter()
-            .map(|_| Arc::new(Mutex::new(None)))
-            .collect();
-
-        let arms: Vec<(&str, BoxFut<Value>)> = node
-            .arms
-            .iter()
-            .zip(confidence_cells.iter())
-            .zip(usage_cells.iter())
-            .map(|((arm, cell), usage_cell)| {
-                let handler = self.registry.get_handler(arm.handler_name()).cloned();
-                let input = merge_expanded_args(current_input.clone(), arm.args(), expr_ctx);
-                let name_owned = arm.handler_name().to_string();
-                let cell = Arc::clone(cell);
-                let usage_cell = Arc::clone(usage_cell);
-                let allow_failure = arm.allow_failure();
-                let fut: BoxFut<Value> = Box::pin(async move {
-                    let h = handler
-                        .ok_or_else(|| CruxErr::step_failed(&name_owned, "handler not found"))?;
-                    let started = std::time::Instant::now();
-                    let execution = h(input).await;
-                    *usage_cell.lock().unwrap() = Some((execution.usage, started.elapsed()));
-                    match execution.outcome {
-                        Ok(out) => {
-                            *cell.lock().unwrap() = out.confidence;
-                            Ok(out.value)
-                        }
-                        Err(e) if allow_failure => Ok(failed_allowed_value(&e)),
-                        Err(e) => Err(e),
-                    }
-                });
-                (arm.label(), fut)
-            })
-            .collect();
-
-        let results = ctx.join_all(&node.join_all, arms).await;
-        record_usage_cells(
-            ctx,
-            node.arms.iter().map(|arm| arm.label()),
-            &usage_cells,
-            results.as_ref().err(),
-        )?;
-        let results = results?;
-        let output = Value::Array(results.clone());
-
-        // Build members map: arm label -> arm output
-        let members: HashMap<String, Value> = node
-            .arms
-            .iter()
-            .zip(results.iter())
-            .map(|(arm, result)| (arm.label().to_string(), result.clone()))
-            .collect();
-
-        // Average confidence across arms that provided a score; None if none did.
-        let scored: Vec<f32> = confidence_cells
-            .iter()
-            .filter_map(|c| *c.lock().unwrap())
-            .collect();
-        let confidence = if scored.is_empty() {
-            None
-        } else {
-            Some(scored.iter().sum::<f32>() / scored.len() as f32)
-        };
-
-        expr_ctx.steps.insert(
-            node.join_all.clone(),
-            StepResult {
-                output: output.clone(),
-                confidence,
-                members,
-            },
-        );
-        Ok(output)
-    }
-
-    /// Execute a `route_on_confidence:` node — dispatches to one handler based on a
-    /// confidence score evaluated from `expr_ctx`.
-    async fn execute_route_on_confidence_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &RouteNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let confidence = expr_ctx
-            .eval_f32(&node.value)
-            .map_err(|e| CruxErr::step_failed(&node.route_on_confidence, e.to_string()))?;
-
-        // One cell per route; only the matching branch's handler will write to it.
-        let confidence_cells: Vec<Arc<Mutex<Option<f32>>>> = node
-            .routes
-            .iter()
-            .map(|_| Arc::new(Mutex::new(None)))
-            .collect();
-        let usage_cells: Vec<UsageCell> = node
-            .routes
-            .iter()
-            .map(|_| Arc::new(Mutex::new(None)))
-            .collect();
-
-        let routes: Vec<ConfidenceRoute<'_, Value>> = node
-            .routes
-            .iter()
-            .zip(confidence_cells.iter())
-            .zip(usage_cells.iter())
-            .map(|((branch, cell), usage_cell)| {
-                let range = parse_range(&branch.range);
-                let handler = self.registry.get_handler(&branch.handler).cloned();
-                let input =
-                    merge_expanded_args(current_input.clone(), branch.args.as_ref(), expr_ctx);
-                let handler_name = branch.handler.clone();
-                let cell = Arc::clone(cell);
-                let usage_cell = Arc::clone(usage_cell);
-                let fut: BoxFut<Value> = Box::pin(async move {
-                    let h = handler
-                        .ok_or_else(|| CruxErr::step_failed(&handler_name, "handler not found"))?;
-                    let started = std::time::Instant::now();
-                    let execution = h(input).await;
-                    *usage_cell.lock().unwrap() = Some((execution.usage, started.elapsed()));
-                    let out = execution.outcome?;
-                    *cell.lock().unwrap() = out.confidence;
-                    Ok(out.value)
-                });
-                (range, branch.label.as_str(), fut)
-            })
-            .collect();
-
-        let result = ctx
-            .route_on_confidence(&node.route_on_confidence, confidence, routes)
-            .await;
-        record_usage_cells(
-            ctx,
-            node.routes.iter().map(|branch| branch.label.as_str()),
-            &usage_cells,
-            result.as_ref().err(),
-        )?;
-        let result = result?;
-
-        // Use the matched branch's handler confidence; fall back to the routing score.
-        let handler_confidence = confidence_cells
-            .iter()
-            .find_map(|c| *c.lock().unwrap())
-            .map(Some)
-            .unwrap_or(Some(confidence));
-
-        expr_ctx.steps.insert(
-            node.route_on_confidence.clone(),
-            StepResult::scalar(result.clone(), handler_confidence),
-        );
-        Ok(result)
-    }
-
-    /// Execute a `speculate:` node — races arms via `ctx.speculate()`.
-    async fn execute_speculate_step(
-        &self,
-        ctx: &mut CruxCtx,
-        node: &SpeculateNode,
-        current_input: &Value,
-        expr_ctx: &mut ExprContext,
-    ) -> Result<Value, CruxErr> {
-        let usage_cells: Vec<UsageCell> = node
-            .arms
-            .iter()
-            .map(|_| Arc::new(Mutex::new(None)))
-            .collect();
-        let arms: Vec<(&str, BoxFut<Value>)> = node
-            .arms
-            .iter()
-            .zip(usage_cells.iter())
-            .map(|(arm, usage_cell)| {
-                let handler = self.registry.get_handler(arm.handler_name()).cloned();
-                let input = merge_expanded_args(current_input.clone(), arm.args(), expr_ctx);
-                let name_owned = arm.handler_name().to_string();
-                let usage_cell = Arc::clone(usage_cell);
-                let fut: BoxFut<Value> = Box::pin(async move {
-                    let h = handler
-                        .ok_or_else(|| CruxErr::step_failed(&name_owned, "handler not found"))?;
-                    let started = std::time::Instant::now();
-                    let execution = h(input).await;
-                    *usage_cell.lock().unwrap() = Some((execution.usage, started.elapsed()));
-                    execution.outcome.map(|o| o.value)
-                });
-                (arm.label(), fut)
-            })
-            .collect();
-
-        let builder = ctx.speculate(&node.speculate, arms);
-        let mut usage_iter = usage_cells.iter();
-        let report = move |_arm: &str| {
-            usage_iter
-                .next()
-                .and_then(|cell| cell.lock().unwrap().take())
-        };
-        let result = match node.mode {
-            SpeculateMode::PickBest => {
-                builder
-                    .pick_best_by_metered(
-                        |v: &Value| v.get("score").and_then(|s| s.as_f64()).unwrap_or(0.0) as f32,
-                        report,
-                    )
-                    .await
-            }
-            SpeculateMode::FirstOk => builder.first_ok_metered(report).await,
-        }?;
-
-        expr_ctx.steps.insert(
-            node.speculate.clone(),
-            StepResult::scalar(result.clone(), None),
-        );
-        Ok(result)
-    }
 }
 
 type UsageCell = Arc<Mutex<Option<(HandlerUsage, std::time::Duration)>>>;
@@ -1985,101 +1040,6 @@ fn record_usage_cells<'a, M: InvocationMeter>(
         })
 }
 
-/// Recursively expand `{{ expr }}` templates in all string leaves of a JSON value.
-///
-/// Non-string leaves (numbers, booleans, null, arrays, objects) are traversed but not
-/// substituted. Strings that are not `{{ ... }}` templates are returned unchanged.
-/// Expansion errors (unknown step, unknown path) are silently ignored — the original
-/// string is preserved. This keeps static pipelines working without any ExprContext setup.
-fn expand_args(value: Value, ctx: &ExprContext) -> Value {
-    match value {
-        Value::String(s) => match ctx.eval(&s) {
-            Ok(expanded) => expanded,
-            Err(ExprError::Syntax(_) | ExprError::UnknownStep(_) | ExprError::UnknownPath(_)) => {
-                Value::String(s)
-            }
-            Err(_) => Value::String(s),
-        },
-        Value::Array(arr) => Value::Array(arr.into_iter().map(|v| expand_args(v, ctx)).collect()),
-        Value::Object(map) => Value::Object(
-            map.into_iter()
-                .map(|(k, v)| (k, expand_args(v, ctx)))
-                .collect(),
-        ),
-        other => other,
-    }
-}
-
-/// Run a single handler invocation through `ctx.step()`, applying an optional
-/// per-attempt timeout (#81) and capturing the confidence score via a shared cell
-/// (since `ctx.step()` only returns the value). Used directly for non-retrying
-/// steps, and once per attempt for steps with a `retry:` policy (#79).
-async fn run_step_once<M: InvocationMeter>(
-    ctx: &mut M,
-    step_label: &str,
-    handler: crate::registry::BoxHandler,
-    input: Value,
-    timeout_ms: Option<u64>,
-    metering: Metering,
-) -> Result<(Value, Option<f32>), CruxErr> {
-    ensure_declared_metering(step_label, metering, ctx.requires_usage_metering())?;
-    let started_cell: Arc<Mutex<Option<std::time::Instant>>> = Arc::new(Mutex::new(None));
-    let confidence_cell: Arc<Mutex<Option<f32>>> = Arc::new(Mutex::new(None));
-    let usage_cell: Arc<Mutex<Option<HandlerUsage>>> = Arc::new(Mutex::new(None));
-    let sc = started_cell.clone();
-    let cc = confidence_cell.clone();
-    let uc = usage_cell.clone();
-    let step_name_owned = step_label.to_string();
-    let invocation = ctx
-        .invoke_budgeted_step(step_label, move || async move {
-            *sc.lock().unwrap() = Some(std::time::Instant::now());
-            let fut = async move {
-                let execution = handler(input).await;
-                *uc.lock().unwrap() = Some(execution.usage);
-                let raw = execution.outcome?;
-                *cc.lock().unwrap() = raw.confidence;
-                Ok::<Value, CruxErr>(raw.value)
-            };
-            match timeout_ms {
-                Some(ms) => {
-                    match tokio::time::timeout(std::time::Duration::from_millis(ms), fut).await {
-                        Ok(res) => res,
-                        Err(_) => Err(CruxErr::step_failed(
-                            &step_name_owned,
-                            format!("step timed out after {ms}ms"),
-                        )),
-                    }
-                }
-                None => fut.await,
-            }
-        })
-        .await;
-    if !invocation.executed {
-        return invocation
-            .outcome
-            .map(|value| (value, *confidence_cell.lock().unwrap()));
-    }
-
-    let usage = usage_cell
-        .lock()
-        .unwrap()
-        .unwrap_or_else(HandlerUsage::unreported);
-    let duration = started_cell
-        .lock()
-        .unwrap()
-        .expect("executed invocation records its live start")
-        .elapsed();
-    if let Err(mut accounting_error) = ctx.record_invocation_usage(step_label, usage, duration) {
-        if let Err(source) = invocation.outcome {
-            attach_budget_source(&mut accounting_error, source);
-        }
-        return Err(accounting_error);
-    }
-    invocation
-        .outcome
-        .map(|v| (v, *confidence_cell.lock().unwrap()))
-}
-
 async fn run_typed_step_once<M: InvocationMeter>(
     ctx: &mut M,
     step_label: &str,
@@ -2172,14 +1132,6 @@ fn ensure_declared_metering(
         });
     }
     Ok(())
-}
-
-/// Look up the metering declared by a named handler. Unknown names are treated as
-/// unreported, so they cannot slip past a metered budget.
-fn declared_metering(registry: &HandlerRegistry, handler: &str) -> Metering {
-    registry
-        .get_metadata(handler)
-        .map_or(Metering::Unreported, |metadata| metadata.metering)
 }
 
 fn validate_handler_invocation(
@@ -2343,19 +1295,6 @@ fn check_expect(step_name: &str, output: &Value, expect: &ExpectDef) -> Result<(
     Ok(())
 }
 
-/// Expand declarative arguments and merge them into handler input under `args`.
-fn merge_expanded_args(mut input: Value, args: Option<&Value>, ctx: &ExprContext) -> Value {
-    if let Some(args) = args {
-        let expanded = expand_args(args.clone(), ctx);
-        if let Value::Object(ref mut map) = input {
-            map.insert("args".to_string(), expanded);
-        } else {
-            input = serde_json::json!({ "args": expanded, "input": input });
-        }
-    }
-    input
-}
-
 fn budget_from_def(def: &BudgetDef) -> Result<Budget, CruxErr> {
     let mut budgets = Vec::new();
     if let Some(tokens) = def.tokens {
@@ -2407,6 +1346,13 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 
+    /// Compile a valid test pipeline for the replay entry points.
+    fn compile_for(registry: &HandlerRegistry, pipeline: &PipelineDef) -> TypedPipeline {
+        crate::compile_pipeline(pipeline, registry, crate::CompileOptions::permissive())
+            .into_artifact()
+            .expect("test pipeline compiles")
+    }
+
     fn compiled_counted_pipeline() -> (
         Runner,
         TypedPipeline,
@@ -2448,78 +1394,6 @@ mod tests {
             second_calls,
             third_calls,
         )
-    }
-
-    struct DelayedMeter {
-        duration: Option<std::time::Duration>,
-    }
-
-    impl InvocationMeter for DelayedMeter {
-        fn invoke_budgeted_step<'a, F, Fut, T>(
-            &'a mut self,
-            _name: &'a str,
-            f: F,
-        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = BudgetedInvocation<T>> + Send + 'a>>
-        where
-            F: FnOnce() -> Fut + Send + 'a,
-            Fut: std::future::Future<Output = Result<T, CruxErr>> + Send + 'a,
-            T: serde::Serialize + serde::de::DeserializeOwned + Send + 'a,
-        {
-            Box::pin(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                BudgetedInvocation {
-                    outcome: f().await,
-                    executed: true,
-                }
-            })
-        }
-
-        fn reserve_invocations(&mut self, _count: u64) -> Result<(), CruxErr> {
-            Ok(())
-        }
-
-        fn record_invocation_usage(
-            &mut self,
-            _step: &str,
-            _usage: HandlerUsage,
-            duration: std::time::Duration,
-        ) -> Result<(), CruxErr> {
-            self.duration = Some(duration);
-            Ok(())
-        }
-
-        fn budget_usage(&self) -> crux_types::budget::BudgetUsage {
-            crux_types::budget::BudgetUsage::default()
-        }
-    }
-
-    #[tokio::test]
-    async fn invocation_duration_starts_when_live_handler_closure_begins() {
-        let mut meter = DelayedMeter { duration: None };
-        let handler: crate::registry::BoxHandler = Arc::new(|_input| {
-            Box::pin(async {
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-                crate::HandlerExecution::free(Ok(crate::HandlerOutput::new(Value::Null)))
-            })
-        });
-
-        run_step_once(
-            &mut meter,
-            "timed",
-            handler,
-            Value::Null,
-            None,
-            Metering::Unreported,
-        )
-        .await
-        .unwrap();
-
-        let duration = meter.duration.expect("duration recorded");
-        assert!(duration >= std::time::Duration::from_millis(5));
-        assert!(
-            duration < std::time::Duration::from_millis(30),
-            "{duration:?}"
-        );
     }
 
     /// Meter that only declares whether a token or USD budget is active.
@@ -2568,17 +1442,6 @@ mod tests {
         }
     }
 
-    /// Handler that counts its invocations and echoes its input.
-    fn counting_echo_handler(calls: Arc<AtomicU32>) -> crate::registry::BoxHandler {
-        let handler: crate::registry::BoxHandler = Arc::new(move |input: Value| {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Box::pin(
-                async move { crate::HandlerExecution::free(Ok(crate::HandlerOutput::new(input))) },
-            )
-        });
-        handler
-    }
-
     /// Typed runner that counts its invocations and echoes its input.
     struct CountingRunner {
         metadata: crate::HandlerMetadata,
@@ -2597,73 +1460,6 @@ mod tests {
                 async move { crate::HandlerExecution::free(Ok(crate::HandlerOutput::new(input))) },
             )
         }
-    }
-
-    #[tokio::test]
-    async fn unreported_handler_is_rejected_before_invocation_under_metered_budget() {
-        let calls = Arc::new(AtomicU32::new(0));
-        let mut meter = MeteringPolicyMeter {
-            requires_metering: true,
-        };
-
-        let result = run_step_once(
-            &mut meter,
-            "unmetered",
-            counting_echo_handler(Arc::clone(&calls)),
-            Value::Null,
-            None,
-            Metering::Unreported,
-        )
-        .await;
-
-        assert!(matches!(
-            result,
-            Err(CruxErr::UnreportedCost { ref step, source: None }) if step == "unmetered"
-        ));
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
-    }
-
-    #[tokio::test]
-    async fn reported_handler_runs_under_metered_budget() {
-        let calls = Arc::new(AtomicU32::new(0));
-        let mut meter = MeteringPolicyMeter {
-            requires_metering: true,
-        };
-
-        let (value, _) = run_step_once(
-            &mut meter,
-            "metered",
-            counting_echo_handler(Arc::clone(&calls)),
-            serde_json::json!(7),
-            None,
-            Metering::Reported,
-        )
-        .await
-        .expect("reported handler should run");
-
-        assert_eq!(value, serde_json::json!(7));
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn unreported_handler_runs_when_no_metered_budget_is_set() {
-        let calls = Arc::new(AtomicU32::new(0));
-        let mut meter = MeteringPolicyMeter {
-            requires_metering: false,
-        };
-
-        run_step_once(
-            &mut meter,
-            "unbudgeted",
-            counting_echo_handler(Arc::clone(&calls)),
-            Value::Null,
-            None,
-            Metering::Unreported,
-        )
-        .await
-        .expect("no metered budget means no change");
-
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
@@ -3044,36 +1840,22 @@ mod tests {
         )
         .unwrap();
         let target = cruxfile.targets.get("check").unwrap();
-        assert!(
-            runner
-                .run_target(target, "check", None)
-                .await
-                .value()
-                .is_ok()
-        );
+        let budget = target.budget.as_ref().expect("target declares a budget");
+        assert!(budget_from_def(budget).is_ok());
     }
 
-    #[tokio::test]
-    async fn run_target_rejects_cost_cents_overflow() {
+    #[test]
+    fn target_budget_rejects_cost_cents_overflow() {
         let overflow = u64::MAX / 10_000 + 1;
         let cruxfile = crate::load_cruxfile(&format!(
             "project: overflow\ndefault: check\ntargets:\n  check:\n    budget:\n      cost_cents: {overflow}\n    steps: []\n"
         ))
         .unwrap();
         let target = cruxfile.targets.get("check").unwrap();
+        let budget = target.budget.as_ref().expect("target declares a budget");
 
-        let result = Runner::new(Arc::new(HandlerRegistry::new()))
-            .run_target(target, "check", None)
-            .await;
-
-        assert!(result.value().is_err());
-        assert!(
-            result
-                .value()
-                .unwrap_err()
-                .to_string()
-                .contains("cost_cents")
-        );
+        let error = budget_from_def(budget).unwrap_err();
+        assert!(error.to_string().contains("cost_cents"));
     }
 
     #[tokio::test]
@@ -3192,6 +1974,7 @@ mod tests {
     #[tokio::test]
     async fn run_with_replay_skips_cached_steps() {
         let (pipeline, reg, counter) = counting_pipeline();
+        let compiled = compile_for(&reg, &pipeline);
         let runner = Runner::new(Arc::new(reg));
 
         // First run — handler executes, produces trace.
@@ -3200,7 +1983,7 @@ mod tests {
 
         // Second run — replay from first trace, handler should NOT execute again.
         let replayed = runner
-            .run_with_replay(&pipeline, serde_json::json!({}), &trace, ReplayMode::Strict)
+            .run_compiled_with_replay(&compiled, serde_json::json!({}), &trace, ReplayMode::Strict)
             .await;
         assert!(replayed.value().is_ok());
         // Counter stays at 1 — the handler was not called during replay.
@@ -3251,12 +2034,13 @@ mod tests {
             "pipeline: partial_replay\nsteps:\n  - step: fetch\n    handler: test::fetch\n  - step: evaluate\n    handler: test::evaluate\n  - step: finalize\n    handler: test::finalize\n",
         )
         .unwrap();
+        let compiled = compile_for(&registry, &pipeline);
         let runner = Runner::new(Arc::new(registry));
         let failed = runner.run(&pipeline, Value::Null).await;
         assert!(failed.value().is_err());
 
         let resumed = runner
-            .run_with_replay(&pipeline, Value::Null, &failed, ReplayMode::Strict)
+            .run_compiled_with_replay(&compiled, Value::Null, &failed, ReplayMode::Strict)
             .await;
 
         assert!(resumed.value().is_ok(), "{:?}", resumed.value());
@@ -3464,12 +2248,13 @@ mod tests {
             "pipeline: replay_budget\nbudget:\n  usd: 0\nsteps:\n  - step: free\n    handler: test::free\n",
         )
         .unwrap();
+        let compiled = compile_for(&reg, &pipeline);
         let runner = Runner::new(Arc::new(reg));
 
         let first = runner.run(&pipeline, serde_json::json!({})).await;
         assert!(first.value().is_ok());
         let replayed = runner
-            .run_with_replay(&pipeline, serde_json::json!({}), &first, ReplayMode::Strict)
+            .run_compiled_with_replay(&compiled, serde_json::json!({}), &first, ReplayMode::Strict)
             .await;
 
         assert!(replayed.value().is_ok(), "{:?}", replayed.value());
@@ -3526,14 +2311,16 @@ mod tests {
         )
         .expect("valid pipeline");
 
-        let runner = Runner::new(Arc::new(reg));
+        let registry = Arc::new(reg);
+        let runner = Runner::new(Arc::clone(&registry));
         let trace = runner.run(&pipeline_a, serde_json::json!({})).await;
         assert_eq!(counter.load(Ordering::SeqCst), 1);
 
         // Replay pipeline_b against pipeline_a's trace — name mismatch at ordinal 0.
+        let compiled_b = compile_for(&registry, &pipeline_b);
         let replayed = runner
-            .run_with_replay(
-                &pipeline_b,
+            .run_compiled_with_replay(
+                &compiled_b,
                 serde_json::json!({}),
                 &trace,
                 ReplayMode::Strict,
@@ -3569,14 +2356,15 @@ mod tests {
         )
         .expect("valid pipeline");
 
+        let compiled_b = compile_for(&reg, &pipeline_b);
         let runner = Runner::new(Arc::new(reg));
         let trace = runner.run(&pipeline_a, serde_json::json!({})).await;
         assert_eq!(counter.load(Ordering::SeqCst), 1);
 
         // Lenient mode: name mismatch returns Miss, so handler re-executes.
         let replayed = runner
-            .run_with_replay(
-                &pipeline_b,
+            .run_compiled_with_replay(
+                &compiled_b,
                 serde_json::json!({}),
                 &trace,
                 ReplayMode::Lenient,

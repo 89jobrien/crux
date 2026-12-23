@@ -365,8 +365,9 @@ steps:
 }
 
 #[tokio::test]
-async fn args_unknown_template_preserved() {
-    // An unresolvable `{{ steps.missing.output }}` should not crash — string preserved
+async fn args_unknown_template_is_rejected_at_compile_time() {
+    // An unresolvable `{{ steps.missing.output }}` is a compilation error.
+    // The legacy executor used to preserve it as a literal string.
     let yaml = r#"
 pipeline: unknown_ref_test
 steps:
@@ -378,8 +379,11 @@ steps:
     let pipeline = load(yaml).unwrap();
     let runner = Runner::new(test_registry());
     let crux = runner.run(&pipeline, json!(null)).await;
-    // Should still run; unknown ref preserved as literal string
-    assert_eq!(crux.value().unwrap(), &json!("{{ steps.missing.output }}"));
+    let error = crux.value().unwrap_err();
+    assert!(
+        error.to_string().contains("unknown step"),
+        "expected unknown step error, got: {error}"
+    );
 }
 
 #[tokio::test]

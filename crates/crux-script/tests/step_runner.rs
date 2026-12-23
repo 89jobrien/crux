@@ -129,11 +129,8 @@ async fn closure_runner_preserves_legacy_envelope() {
     assert_eq!(scalar.value, json!({"input": 7, "args": {"limit": 3}}));
     assert_eq!(runner.metadata().name, "test::echo");
 
-    // `execute` always goes through the runner, so a scalar upstream value is
-    // wrapped in the same legacy envelope as a pipeline step would see.
+    // With no declarative arguments a scalar upstream value passes through
+    // untouched, exactly as the legacy executor delivered it.
     let executed = registry.execute("test::echo", json!("legacy")).await;
-    assert_eq!(
-        executed.unwrap().value,
-        json!({"input": "legacy", "args": null})
-    );
+    assert_eq!(executed.unwrap().value, json!("legacy"));
 }
