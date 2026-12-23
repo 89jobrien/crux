@@ -28,10 +28,13 @@ fn run_fixture(path: &str) -> Result<(), String> {
     let pipeline = crux_script::load(&fixture.pipeline).map_err(|error| error.to_string())?;
     let mut registry = crux_script::HandlerRegistry::new();
     for (name, output) in fixture.handlers {
-        registry.handler_value(name, move |_input: Value| {
-            let output = output.clone();
-            async move { Ok(output) }
-        });
+        registry.handler_value_with_metadata(
+            crux_script::HandlerMetadata::dynamic(name),
+            move |_input: Value| {
+                let output = output.clone();
+                async move { Ok(output) }
+            },
+        );
     }
     let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
     let trace = runtime.block_on(

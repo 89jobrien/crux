@@ -11,20 +11,26 @@ fn registry_with_counter() -> (Arc<HandlerRegistry>, Arc<AtomicU32>) {
     let counter = Arc::new(AtomicU32::new(0));
     let c = counter.clone();
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("fail_twice_then_ok", move |_v: Value| {
-        let c = c.clone();
-        async move {
-            let n = c.fetch_add(1, Ordering::SeqCst);
-            if n < 2 {
-                Err::<Value, CruxErr>(CruxErr::step_failed("fail_twice_then_ok", "not yet"))
-            } else {
-                Ok(json!("recovered"))
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("fail_twice_then_ok"),
+        move |_v: Value| {
+            let c = c.clone();
+            async move {
+                let n = c.fetch_add(1, Ordering::SeqCst);
+                if n < 2 {
+                    Err::<Value, CruxErr>(CruxErr::step_failed("fail_twice_then_ok", "not yet"))
+                } else {
+                    Ok(json!("recovered"))
+                }
             }
-        }
-    });
-    reg.handler_value("always_fails", move |_v: Value| async {
-        Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "nope"))
-    });
+        },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("always_fails"),
+        move |_v: Value| async {
+            Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "nope"))
+        },
+    );
     (Arc::new(reg), counter)
 }
 

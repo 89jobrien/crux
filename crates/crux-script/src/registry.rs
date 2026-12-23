@@ -279,7 +279,8 @@ impl HandlerRegistry {
     ///
     /// Use this for handlers where confidence is not meaningful. Use
     /// [`handler`](Self::handler) when the handler must emit a real confidence score.
-    pub fn handler_value<F, Fut>(&mut self, name: impl Into<String>, f: F)
+    #[cfg(test)]
+    pub(crate) fn handler_value<F, Fut>(&mut self, name: impl Into<String>, f: F)
     where
         F: Fn(Value) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Value, CruxErr>> + Send + 'static,

@@ -214,7 +214,10 @@ async fn a_malformed_declared_schema_fails_at_load_time() {
 #[tokio::test]
 async fn a_typed_plugin_output_resolves_the_for_each_dynamic_boundary() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     let entries = vec![typed_echo_entry("typed", "echo::typed", string_array())];
     register_plugins(&mut registry, &entries).await.unwrap();
 
@@ -234,7 +237,10 @@ async fn a_typed_plugin_output_resolves_the_for_each_dynamic_boundary() {
 #[tokio::test]
 async fn an_untyped_plugin_output_still_reports_the_dynamic_boundary() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     register_plugins(&mut registry, &[echo_entry()])
         .await
         .unwrap();
@@ -297,7 +303,10 @@ async fn a_complete_plugin_contract_passes_strict_mode() {
 #[tokio::test]
 async fn strict_mode_still_rejects_a_plugin_step_for_its_incomplete_contract() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("sink::absorb", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("sink::absorb"),
+        |input| async move { Ok(input) },
+    );
     let entries = vec![typed_echo_entry("typed", "echo::typed", string_array())];
     register_plugins(&mut registry, &entries).await.unwrap();
 

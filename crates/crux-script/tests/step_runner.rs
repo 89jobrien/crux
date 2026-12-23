@@ -104,7 +104,10 @@ fn registry_returns_runner_metadata() {
 #[tokio::test]
 async fn closure_runner_preserves_legacy_envelope() {
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("test::echo", |input| async move { Ok(input) });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("test::echo"),
+        |input| async move { Ok(input) },
+    );
     let runner = registry.runner("test::echo").unwrap();
 
     let object = runner

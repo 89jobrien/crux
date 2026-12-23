@@ -55,9 +55,10 @@ fn registry(score: f64) -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
     crux_typesafe::register(&mut reg, judge(score));
     for (name, out) in [("low", "low_out"), ("mid", "mid_out"), ("high", "high_out")] {
-        reg.handler_value(name, move |_input: Value| async move {
-            Ok::<Value, CruxErr>(json!(out))
-        });
+        reg.handler_value_with_metadata(
+            crux_script::HandlerMetadata::dynamic(name),
+            move |_input: Value| async move { Ok::<Value, CruxErr>(json!(out)) },
+        );
     }
     Arc::new(reg)
 }

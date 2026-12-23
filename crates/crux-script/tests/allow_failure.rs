@@ -9,11 +9,18 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("always_fails", |_v: Value| async {
-        Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "boom"))
-    });
-    reg.handler_value("always_ok", |_v: Value| async { Ok(json!("ok")) });
-    reg.handler_value("identity", |value: Value| async { Ok(value) });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("always_fails"),
+        |_v: Value| async { Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "boom")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("always_ok"),
+        |_v: Value| async { Ok(json!("ok")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("identity"),
+        |value: Value| async { Ok(value) },
+    );
     Arc::new(reg)
 }
 
@@ -191,13 +198,16 @@ async fn tolerated_pipe_stage_usage_stops_before_next_stage_when_budget_is_excee
             HandlerUsage::metered(10, UsdAmount::ZERO),
         )
     });
-    registry.handler_value("must_not_run", move |value| {
-        let calls = Arc::clone(&next_calls);
-        async move {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Ok(value)
-        }
-    });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("must_not_run"),
+        move |value| {
+            let calls = Arc::clone(&next_calls);
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(value)
+            }
+        },
+    );
     let yaml = r#"
 pipeline: budgeted_pipe
 budget:
@@ -290,16 +300,20 @@ async fn tolerated_pipe_stage_consumes_step_budget_before_next_stage() {
     let calls = Arc::new(AtomicUsize::new(0));
     let next_calls = Arc::clone(&calls);
     let mut registry = HandlerRegistry::new();
-    registry.handler_value("always_fails", |_value| async {
-        Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "boom"))
-    });
-    registry.handler_value("must_not_run", move |value| {
-        let calls = Arc::clone(&next_calls);
-        async move {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Ok(value)
-        }
-    });
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("always_fails"),
+        |_value| async { Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "boom")) },
+    );
+    registry.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("must_not_run"),
+        move |value| {
+            let calls = Arc::clone(&next_calls);
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(value)
+            }
+        },
+    );
     let yaml = r#"
 pipeline: budgeted_pipe
 budget:

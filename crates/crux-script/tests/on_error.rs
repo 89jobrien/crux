@@ -8,13 +8,20 @@ use std::sync::Arc;
 
 fn registry() -> Arc<HandlerRegistry> {
     let mut reg = HandlerRegistry::new();
-    reg.handler_value("always_fails", |_v: Value| async {
-        Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "nope"))
-    });
-    reg.handler_value("cleanup", |_v: Value| async { Ok(json!("cleaned_up")) });
-    reg.handler_value("also_fails", |_v: Value| async {
-        Err::<Value, CruxErr>(CruxErr::step_failed("also_fails", "still broken"))
-    });
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("always_fails"),
+        |_v: Value| async { Err::<Value, CruxErr>(CruxErr::step_failed("always_fails", "nope")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("cleanup"),
+        |_v: Value| async { Ok(json!("cleaned_up")) },
+    );
+    reg.handler_value_with_metadata(
+        crux_script::HandlerMetadata::dynamic("also_fails"),
+        |_v: Value| async {
+            Err::<Value, CruxErr>(CruxErr::step_failed("also_fails", "still broken"))
+        },
+    );
     Arc::new(reg)
 }
 
