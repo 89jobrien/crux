@@ -1011,6 +1011,8 @@ No declared arguments.
 
 ## `rx::install`
 
+Install a script into the rx registry and record it.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1022,10 +1024,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"installed": SchemaProperty { schema: String, required: true }, "path": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `rx::list`
 
+List commands registered in the rx registry.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1037,10 +1041,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"commands": SchemaProperty { schema: Array { items: Object(ObjectSchema { properties: {"description": SchemaProperty { schema: Union { variants: [String, Null] }, required: true }, "install_path": SchemaProperty { schema: String, required: true }, "name": SchemaProperty { schema: String, required: true }, "runtime": SchemaProperty { schema: String, required: true }, "source": SchemaProperty { schema: String, required: true }}, additional: None }) }, required: true }}, additional: None }))`
 
 ## `rx::run`
 
+Run a registered rx command and capture its output.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1052,7 +1058,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"exit_code": SchemaProperty { schema: Integer, required: true }, "stderr": SchemaProperty { schema: String, required: true }, "stdout": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `shell::capture`
 
@@ -1219,6 +1225,8 @@ No declared arguments.
 
 ## `task::create`
 
+Create a project task in a redb task database.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1230,10 +1238,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `task::list`
 
+List project tasks matching optional status, priority, and label filters.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1245,10 +1255,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Array { items: Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: Some(Dynamic) }) })`
 
 ## `task::ready`
 
+List project tasks whose dependencies are satisfied.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1260,10 +1272,12 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Array { items: Object(ObjectSchema { properties: {"id": SchemaProperty { schema: String, required: true }}, additional: Some(Dynamic) }) })`
 
 ## `task::update`
 
+Update a project task's status or priority.
+
 - **Risk:** `Low`
 - **Deterministic:** `true`
 - **Capabilities:** `[]`
@@ -1275,7 +1289,7 @@ No declared arguments.
 
 ### Output
 
-`None`
+`Some(Object(ObjectSchema { properties: {"updated": SchemaProperty { schema: String, required: true }}, additional: None }))`
 
 ## `text::parse_branch_list`
 
